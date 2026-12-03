@@ -9,7 +9,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
- * Serves the website files (HTML, CSS, JS) that are packed inside the jar under /public.
+ * Serves the website files (HTML, CSS, JS, fonts) that are packed inside the jar under /public.
+ * The chart library and fonts are stored in the project too, so the site works without internet.
  * Visiting "/" returns index.html (the login page).
  */
 public class StaticFileHandler implements HttpHandler {
@@ -20,7 +21,9 @@ public class StaticFileHandler implements HttpHandler {
             "js", "application/javascript; charset=utf-8",
             "svg", "image/svg+xml",
             "png", "image/png",
-            "ico", "image/x-icon");
+            "ico", "image/x-icon",
+            "woff2", "font/woff2",
+            "txt", "text/plain; charset=utf-8");
 
     @Override
     public void handle(HttpExchange ex) throws IOException {

@@ -1,6 +1,74 @@
 # Mini-Xchange listed companies (all fictional)
-# SYMBOL,Company Name,Opening Price
-DSRT,Desert Solar Ltd,182.50
-PALM,Palm Logistics,96.20
-FALC,Falcon Air,254.00
-BYTE,ByteCraft Technologies,421.75
+# SYMBOL,Company Name,Sector,Opening Price
+# Add, remove or edit lines here: no Java code needs to change.
+
+# --- Technology ---
+BYTE,ByteCraft Technologies,Technology,421.75
+QBIT,Qubit Labs,Technology,688.40
+CLDN,CloudNine Systems,Technology,312.10
+PIXL,Pixel Forge,Technology,154.30
+SYNK,Synk Software,Technology,239.90
+NEUR,NeuroNet AI,Technology,905.25
+CHIP,Silicon Dunes Semiconductors,Technology,512.60
+DATA,Datastream Analytics,Technology,187.45
+BLOK,Blockline Crypto,Technology,133.20
+
+# --- Energy ---
+DSRT,Desert Solar Ltd,Energy,182.50
+WIND,Gulf Windpower,Energy,98.75
+OASS,Oasis Petroleum,Energy,276.30
+VOLT,Voltline Batteries,Energy,341.80
+HYDR,HydroGen Fuels,Energy,64.20
+GRID,Gridworks Utilities,Energy,121.95
+AQUA,AquaPure Desalination,Energy,207.40
+
+# --- Finance ---
+FALB,Falcon Bank,Finance,445.00
+CRSC,Crescent Capital,Finance,233.40
+DIRH,Dirham Pay,Finance,158.65
+SAFE,SafeHarbour Insurance,Finance,302.20
+LEDG,Ledger Trust,Finance,89.90
+MINT,MintWallet Fintech,Finance,174.35
+SUKK,Sukuk Securities,Finance,128.80
+
+# --- Healthcare ---
+MEDI,MediCore Pharma,Healthcare,367.50
+GENE,GeneWave Biotech,Healthcare,522.15
+CARE,CarePlus Hospitals,Healthcare,198.70
+VITA,Vitality Labs,Healthcare,86.40
+ORTH,Orthogen Devices,Healthcare,259.95
+PULS,Pulse Diagnostics,Healthcare,143.60
+
+# --- Consumer ---
+PALM,Palm Logistics,Consumer,96.20
+DATE,Golden Date Foods,Consumer,72.85
+SOUK,Souk Retail Group,Consumer,214.50
+CAFE,Karak Cafe Chain,Consumer,58.30
+LUXE,Luxe Atelier,Consumer,612.00
+GAME,Arcadia Games,Consumer,281.75
+STYL,Stylo Fashion,Consumer,119.40
+
+# --- Industrials ---
+FALC,Falcon Air,Industrials,254.00
+DUNE,Dune Motors,Industrials,388.20
+PORT,Portside Shipping,Industrials,166.90
+STEL,Steelhorn Industries,Industrials,104.55
+ROBO,Robotix Automation,Industrials,476.30
+AERO,AeroLift Drones,Industrials,229.85
+RAIL,Etihad Rail Works,Industrials,137.10
+
+# --- Telecom & Media ---
+LINK,Linkwave Telecom,Telecom & Media,148.25
+SIGN,Signal Tower Networks,Telecom & Media,92.60
+STRM,StreamBox Media,Telecom & Media,318.45
+NEWS,Daily Dhow News,Telecom & Media,47.90
+SATL,SatLink Orbital,Telecom & Media,563.70
+TUNE,TuneUp Music,Telecom & Media,76.15
+
+# --- Real Estate ---
+TOWR,Tower Heights Realty,Real Estate,402.35
+MARN,Marina Developers,Real Estate,286.60
+VILA,Villa Living REIT,Real Estate,112.75
+MALL,Mega Mall Properties,Real Estate,195.20
+DESK,DeskSpace Coworking,Real Estate,63.45
+PALMJ,Palm Jumeirah Estates,Real Estate,731.90

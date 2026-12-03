@@ -6,7 +6,9 @@ import com.minix.exceptions.ExchangeException;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * INHERITANCE + MULTITHREADING: an automated trader that keeps the market alive.
@@ -17,22 +19,34 @@ import java.util.Random;
  *     Thread t = new Thread(bot, "Bot-1");
  *     t.start();       // run() now executes in parallel with the web server
  *
- * Every second or so it places a random buy or sell order close to the current price.
+ * Several times a second it places random buy or sell orders close to the current price.
  * Prices therefore move on their own, even when nobody is clicking anything.
+ *
+ * Each stock also has a "fair value" that slowly wanders up or down. Bots lean their
+ * prices towards it, so stocks trend (some up, some down) instead of sitting still.
+ * The fair-value map is shared by all bots (a ConcurrentHashMap, safe across threads).
  */
 public class BotTrader extends Trader implements Runnable {
 
-    private static final int MAX_OPEN_ORDERS = 12;
+    private static final int MAX_OPEN_ORDERS = 700;
+    private static final int ORDERS_PER_TICK = 3;
+    private static final double MAX_DRIFT = 0.12;   // fair value stays within +/-12% of the open
 
     private final MatchingEngine engine;
     private final Random random;
     private final Deque<Order> myOrders = new ArrayDeque<>();
+    private final Map<String, Double> fairValues;   // symbol -> price the market is drifting towards
     private volatile boolean running = true;   // volatile: other threads see changes immediately
 
     public BotTrader(long id, String name, MatchingEngine engine, long seed) {
+        this(id, name, engine, seed, new ConcurrentHashMap<>());
+    }
+
+    public BotTrader(long id, String name, MatchingEngine engine, long seed, Map<String, Double> fairValues) {
         super(id, name, 1_000_000_000.0);   // bots have (practically) unlimited money...
         this.engine = engine;
         this.random = new Random(seed);
+        this.fairValues = fairValues;
         for (Stock s : engine.getStocks()) {
             restoreHolding(s.getSymbol(), 1_000_000, s.getOpenPrice());   // ...and shares
         }
@@ -52,12 +66,12 @@ public class BotTrader extends Trader implements Runnable {
             double p = s.getOpenPrice();
             for (int level = 1; level <= 6; level++) {
                 double step = p * 0.002 * level;
-                int qty = 10 + random.nextInt(40);
+                int qty = 5 + random.nextInt(20);
                 tryPlace(new LimitOrder(this, s.getSymbol(), Side.BUY, qty, p - step));
                 tryPlace(new LimitOrder(this, s.getSymbol(), Side.SELL, qty, p + step));
             }
         }
-        myOrders.clear();   // the seeded ladder stays in the book; only random orders get recycled
+        // the ladder orders stay in myOrders, so they are slowly cancelled and replaced like any other order
     }
 
     /** The code that runs on the bot's own thread. */
@@ -65,8 +79,8 @@ public class BotTrader extends Trader implements Runnable {
     public void run() {
         while (running) {
             try {
-                Thread.sleep(500 + random.nextInt(1000));
-                tradeOnce();
+                Thread.sleep(300 + random.nextInt(600));
+                for (int i = 0; i < ORDERS_PER_TICK; i++) tradeOnce();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();   // someone asked us to stop
                 running = false;
@@ -81,8 +95,10 @@ public class BotTrader extends Trader implements Runnable {
         List<Stock> stocks = engine.getStocks();
         Stock stock = stocks.get(random.nextInt(stocks.size()));
         double last = stock.getLastPrice();
-        // gently pull the price back towards the opening price so it does not drift forever
-        double centre = last + (stock.getOpenPrice() - last) * 0.03;
+        // lean towards the stock's (slowly wandering) fair value; when it is far away the
+        // bots' orders cross the book and push the price there
+        double fair = nudgeFairValue(stock);
+        double centre = last + (fair - last) * 0.3;
         Side side = random.nextBoolean() ? Side.BUY : Side.SELL;
         int qty = 1 + random.nextInt(20);
 
@@ -97,6 +113,16 @@ public class BotTrader extends Trader implements Runnable {
         }
         tryPlace(order);
         cancelStaleOrders();
+    }
+
+    /** Moves the fair value a tiny random step, never more than MAX_DRIFT away from the open. */
+    private double nudgeFairValue(Stock stock) {
+        double open = stock.getOpenPrice();
+        return fairValues.compute(stock.getSymbol(), (sym, fair) -> {
+            double f = fair == null ? open : fair;
+            f *= 1 + random.nextGaussian() * 0.0015;
+            return Math.max(open * (1 - MAX_DRIFT), Math.min(open * (1 + MAX_DRIFT), f));
+        });
     }
 
     private void tryPlace(Order order) {

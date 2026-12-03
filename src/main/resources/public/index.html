@@ -3,27 +3,41 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mini-Xchange | Login</title>
+  <title>Mini-Xchange | Log in</title>
+  <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/style.css">
 </head>
 <body class="auth-page">
-  <div class="auth-card">
-    <div class="brand"><div class="logo">▲</div> Mini-Xchange</div>
-    <p>A mini stock exchange. Trade fictional stocks with ₹1,00,000 of virtual cash, and watch your orders get matched live.</p>
+  <div class="auth-sun" aria-hidden="true"></div>
+  <!-- the skyline is drawn from a real stock's live candles (see drawSkyline below) -->
+  <div class="skyline" aria-hidden="true"><svg id="skyline" preserveAspectRatio="none"></svg></div>
+  <div class="skyline-label" id="skylineLabel"></div>
 
-    <div class="auth-tabs">
-      <button type="button" id="tabLogin" class="active">Log in</button>
-      <button type="button" id="tabRegister">Create account</button>
+  <div class="auth-wrap">
+    <div class="auth-copy">
+      <a class="brand" href="/" style="padding-left:0">
+        <img src="/img/logo.svg" alt="" width="30" height="30">
+        <span>Mini-Xchange</span>
+      </a>
+      <h1>Practice trading with money that isn't real.</h1>
+      <p>Start with ₹1,00,000 of pretend cash, trade 55 made-up companies on a live order book, and follow other traders to see how their portfolios are doing.</p>
     </div>
 
-    <form id="authForm">
-      <label for="username">Username</label>
-      <input id="username" name="username" autocomplete="username" required>
-      <label for="password">Password</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" required>
-      <button type="submit" id="submitBtn">Log in</button>
-      <div class="error" id="error"></div>
-    </form>
+    <div class="auth-card">
+      <div class="seg full" role="group" aria-label="Log in or create an account">
+        <button type="button" id="tabLogin" aria-pressed="true">Log in</button>
+        <button type="button" id="tabRegister" aria-pressed="false">Create account</button>
+      </div>
+      <form id="authForm" style="margin-top:18px">
+        <label for="username">Username</label>
+        <input id="username" name="username" autocomplete="username" required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit" id="submitBtn" class="btn-gold">Log in</button>
+        <div class="error" id="error" role="alert"></div>
+      </form>
+      <p class="demo-hint">Want to look around first? Log in as <b>aisha_invests</b> with password <b>demo1234</b>. All ten demo traders use that password.</p>
+    </div>
   </div>
 
   <script>
@@ -35,9 +49,10 @@
 
     function setMode(m) {
       mode = m;
-      tabLogin.classList.toggle("active", m === "login");
-      tabRegister.classList.toggle("active", m === "register");
+      tabLogin.setAttribute("aria-pressed", m === "login");
+      tabRegister.setAttribute("aria-pressed", m === "register");
       submitBtn.textContent = m === "login" ? "Log in" : "Create account";
+      document.getElementById("password").autocomplete = m === "login" ? "current-password" : "new-password";
       errorBox.textContent = "";
     }
     tabLogin.onclick = () => setMode("login");
@@ -57,9 +72,45 @@
         } catch (ignored) {}
         window.location.href = "/app.html";
       } catch (err) {
-        errorBox.textContent = "Cannot reach the server. Is it running?";
+        errorBox.textContent = "Can't reach the server. Check that Mini-Xchange is running.";
       }
     };
+
+    // ---------------- the candlestick skyline ----------------
+    // Each candle is drawn as a "building": a dark tower from the ground up to the candle,
+    // with the real candle (green up / red down) on its roof. It redraws every 5 seconds.
+    const SKY_SYMBOL = "PALMJ";
+    async function drawSkyline() {
+      try {
+        const res = await fetch("/api/candles?symbol=" + SKY_SYMBOL + "&interval=15&limit=90");
+        const data = await res.json();
+        const c = data.candles;
+        if (!c || !c.length) return;
+        const W = 1000, H = 600;
+        const lo = Math.min(...c.map(x => x.l)), hi = Math.max(...c.map(x => x.h));
+        const y = (p) => H - (0.18 + 0.72 * (p - lo) / ((hi - lo) || 1)) * H;   // price -> pixel
+        const step = W / c.length, body = step * 0.6;
+        let out = `<defs><linearGradient id="tower" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#2a2752"/><stop offset="1" stop-color="#14132b"/></linearGradient></defs>`;
+        c.forEach((k, i) => {
+          const x = i * step + (step - body) / 2;
+          const up = k.c >= k.o;
+          const top = y(Math.max(k.o, k.c)), bottom = y(Math.min(k.o, k.c));
+          const color = up ? "#34d39b" : "#ff6b6b";
+          out += `<rect x="${x}" y="${bottom}" width="${body}" height="${H - bottom}" fill="url(#tower)"/>`;
+          out += `<line x1="${x + body / 2}" x2="${x + body / 2}" y1="${y(k.h)}" y2="${y(k.l)}" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+          out += `<rect x="${x}" y="${top}" width="${body}" height="${Math.max(2, bottom - top)}" fill="${color}" rx="1"/>`;
+        });
+        const svg = document.getElementById("skyline");
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        svg.innerHTML = out;
+        const last = c[c.length - 1].c;
+        document.getElementById("skylineLabel").textContent =
+          `Skyline: Palm Jumeirah Estates (${SKY_SYMBOL}) live, last price ₹${last.toFixed(2)}`;
+      } catch (ignored) { /* server not running yet: leave the sky empty */ }
+    }
+    drawSkyline();
+    setInterval(drawSkyline, 5000);
   </script>
 </body>
 </html>

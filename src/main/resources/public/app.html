@@ -4,139 +4,216 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mini-Xchange</title>
+  <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/style.css">
+  <script>
+    // apply the saved theme before the page paints, so it never flashes the wrong colours
+    try { if (localStorage.getItem("minix_theme") === "day") document.documentElement.dataset.theme = "day"; } catch (e) {}
+  </script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand"><div class="logo">▲</div> Mini-Xchange</div>
-    <nav class="nav">
-      <button data-tab="market" class="active">Market</button>
-      <button data-tab="portfolio">Portfolio</button>
-      <button data-tab="history">History</button>
-    </nav>
-    <div class="account">
-      <span title="Live connection"><span class="live-dot" id="liveDot"></span></span>
-      <div class="value">
-        <small>Portfolio value</small>
-        <span class="num" id="topValue">–</span> <span class="num" id="topPnl"></span>
-      </div>
-      <div class="value"><small>Logged in as</small><b id="who"></b></div>
-      <button class="ghost small" id="logoutBtn">Log out</button>
+  <!-- Icon sprite: each <symbol> is drawn once and reused with <svg><use href="#i-..."/></svg> -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-markets" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 4v16M12 3v18M18 6v12"/><rect x="4" y="8" width="4" height="7" rx="1"/><rect x="10" y="6" width="4" height="9" rx="1"/><rect x="16" y="9" width="4" height="5" rx="1"/></symbol>
+      <symbol id="i-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="10" height="10" rx="2"/><rect x="15" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="11" width="6" height="10" rx="1.5"/><rect x="3" y="15" width="10" height="6" rx="1.5"/></symbol>
+      <symbol id="i-portfolio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></symbol>
+      <symbol id="i-community" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.3 0 4 1.4 4.6 4"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17"/></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 8.5 4.5 9.5 6-.5.8-1.6 2.2-3.1 3.5M6.6 7.6C4.6 8.9 3.2 10.8 2.5 12c1 1.5 4.5 6 9.5 6 1.5 0 2.9-.4 4.1-1"/></symbol>
+      <symbol id="i-user-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M19 8v6M16 11h6"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.5v.5"/></symbol>
+      <symbol id="i-trend" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#/markets"><img src="/img/logo.svg" alt="" width="28" height="28"><span>Mini-Xchange</span></a>
+      <nav class="nav" aria-label="Main">
+        <a href="#/markets" data-route="markets"><svg><use href="#i-markets"/></svg><span>Markets</span></a>
+        <a href="#/map" data-route="map"><svg><use href="#i-map"/></svg><span>Market map</span></a>
+        <a href="#/portfolio" data-route="portfolio"><svg><use href="#i-portfolio"/></svg><span>Portfolio</span></a>
+        <a href="#/community" data-route="community"><svg><use href="#i-community"/></svg><span>Community</span><b class="count hidden" id="requestCount"></b></a>
+        <a href="#/alerts" data-route="alerts"><svg><use href="#i-bell"/></svg><span>Price alerts</span></a>
+        <a href="#/history" data-route="history"><svg><use href="#i-history"/></svg><span>Trade history</span></a>
+        <a href="#/settings" data-route="settings"><svg><use href="#i-settings"/></svg><span>Settings</span></a>
+      </nav>
+      <div class="side-foot"><span class="live-dot" id="liveDot"></span><span id="liveText">Connecting…</span></div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="tape" aria-label="Live prices"><div class="tape-track" id="tape"></div></div>
+        <button class="search-btn" id="searchBtn" type="button"><svg><use href="#i-search"/></svg><span>Find a stock</span><kbd>/</kbd></button>
+        <div class="top-value"><small>Portfolio value</small><b id="topValue">–</b> <small id="topPnl"></small></div>
+        <div class="bell-wrap">
+          <button class="icon-btn" id="bellBtn" type="button" aria-label="Notifications"><svg><use href="#i-bell"/></svg></button>
+          <span class="badge-dot hidden" id="bellBadge"></span>
+          <div class="popover hidden" id="notifPanel">
+            <div class="popover-head"><h3>Notifications</h3><button class="btn-link" id="markRead" type="button">Mark all read</button></div>
+            <div id="notifList"></div>
+          </div>
+        </div>
+        <div class="me-wrap">
+          <button class="me-btn" id="meBtn" type="button" aria-label="Account menu"></button>
+          <div class="popover small hidden" id="meMenu">
+            <a class="menu-item" id="myProfileLink" href="#/portfolio">My public profile</a>
+            <a class="menu-item" href="#/settings">Settings</a>
+            <button class="menu-item" id="logoutBtn" type="button">Log out</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="view">
+        <!-- ======================= MARKETS ======================= -->
+        <section class="page" data-page="markets">
+          <div class="markets">
+            <div class="panel stock-list">
+              <div class="tools">
+                <div class="seg full" role="group" aria-label="Which stocks">
+                  <button type="button" data-list="all" aria-pressed="true">All stocks</button>
+                  <button type="button" data-list="watch" aria-pressed="false">Watchlist <span id="watchCount"></span></button>
+                </div>
+                <div class="row">
+                  <input id="listFilter" placeholder="Filter stocks" aria-label="Filter stocks">
+                  <select id="sectorFilter" aria-label="Sector"><option value="">All sectors</option></select>
+                </div>
+              </div>
+              <div class="rows" id="stockRows"></div>
+            </div>
+
+            <div style="display:grid;gap:16px;min-width:0">
+              <div class="panel">
+                <div class="stock-head">
+                  <div>
+                    <div class="stock-title"><h2 id="selSymbol">–</h2><span class="company" id="selName"></span><span class="chip" id="selSector"></span></div>
+                    <div class="price-line"><span class="price-big" id="selPrice">–</span><span class="pill flat" id="selChange"></span><span class="muted" id="selChangeLabel">since open</span></div>
+                  </div>
+                  <div class="stock-actions">
+                    <button class="btn-ghost" id="watchBtn" type="button"><svg><use href="#i-star"/></svg><span>Watch</span></button>
+                    <button class="btn-ghost" id="alertBtn" type="button"><svg><use href="#i-bell"/></svg>Set alert</button>
+                  </div>
+                </div>
+                <div class="alert-pop hidden" id="alertPop">
+                  <p>Get a notification when <b id="alertSym"></b> trades at a price. It's checked on every trade, even while you're logged out.</p>
+                  <div class="row">
+                    <div><label for="alertCond">When the price</label>
+                      <select id="alertCond"><option value="ABOVE">rises above</option><option value="BELOW">falls below</option></select></div>
+                    <div><label for="alertTarget">Price (₹)</label><input id="alertTarget" type="number" step="0.05" min="0.05"></div>
+                    <button class="btn-gold" id="alertSave" type="button">Create alert</button>
+                    <button class="btn-ghost" id="alertCancel" type="button">Cancel</button>
+                  </div>
+                </div>
+                <div class="stats-row">
+                  <div><span>Open</span><b id="selOpen">–</b></div>
+                  <div><span>High</span><b id="selHigh">–</b></div>
+                  <div><span>Low</span><b id="selLow">–</b></div>
+                  <div><span>Volume</span><b id="selVol">–</b></div>
+                  <div><span>You own</span><b id="selOwn">–</b></div>
+                </div>
+                <div class="chart-tools">
+                  <div class="seg" role="group" aria-label="Candle size" id="intervalSeg">
+                    <button type="button" data-interval="5" aria-pressed="false">5s</button>
+                    <button type="button" data-interval="15" aria-pressed="true">15s</button>
+                    <button type="button" data-interval="60" aria-pressed="false">1m</button>
+                    <button type="button" data-interval="300" aria-pressed="false">5m</button>
+                  </div>
+                  <div class="seg" role="group" aria-label="Chart style" id="styleSeg">
+                    <button type="button" data-style="candles" aria-pressed="true">Candles</button>
+                    <button type="button" data-style="line" aria-pressed="false">Line</button>
+                  </div>
+                </div>
+                <div class="chart-box" id="chart"></div>
+              </div>
+
+              <div class="panel">
+                <div class="tabs" role="tablist">
+                  <button type="button" role="tab" data-tab="orders" aria-selected="true">Your open orders<span class="n" id="ordersCount"></span></button>
+                  <button type="button" role="tab" data-tab="trades" aria-selected="false">Recent trades</button>
+                  <button type="button" role="tab" data-tab="stockAlerts" aria-selected="false">Alerts for this stock<span class="n" id="stockAlertsCount"></span></button>
+                </div>
+                <div class="scroll" data-tabpanel="orders">
+                  <table><thead><tr><th>#</th><th>Stock</th><th>Side</th><th>Type</th><th class="r">Price</th><th class="r">Filled</th><th></th></tr></thead><tbody id="openOrders"></tbody></table>
+                </div>
+                <div class="scroll hidden" data-tabpanel="trades">
+                  <table><thead><tr><th>Time</th><th>Stock</th><th class="r">Price</th><th class="r">Qty</th><th>Buyer</th><th>Seller</th></tr></thead><tbody id="recentTrades"></tbody></table>
+                </div>
+                <div class="scroll hidden" data-tabpanel="stockAlerts"><div id="stockAlerts"></div></div>
+              </div>
+            </div>
+
+            <div style="display:grid;gap:16px;min-width:0">
+              <div class="panel ticket">
+                <div class="panel-head"><h3>Place an order</h3><span class="chip" id="ticketSym"></span></div>
+                <div class="seg full" role="group" aria-label="Buy or sell">
+                  <button type="button" class="buy" data-side="BUY" aria-pressed="true">Buy</button>
+                  <button type="button" class="sell" data-side="SELL" aria-pressed="false">Sell</button>
+                </div>
+                <div class="type-line">
+                  <div class="seg" role="group" aria-label="Order type" id="typeSeg">
+                    <button type="button" data-type="LIMIT" aria-pressed="true">Limit</button>
+                    <button type="button" data-type="MARKET" aria-pressed="false">Market</button>
+                  </div>
+                  <span class="muted" id="typeHint" style="font-size:12px">Waits for your price</span>
+                </div>
+                <label for="qty">Quantity (shares)</label>
+                <input id="qty" type="number" min="1" step="1" value="10">
+                <div class="quick" id="quick">
+                  <button type="button" data-frac="0.1">10%</button><button type="button" data-frac="0.25">25%</button>
+                  <button type="button" data-frac="0.5">50%</button><button type="button" data-frac="1">Max</button>
+                </div>
+                <div id="priceWrap">
+                  <label for="price">Limit price (₹)</label>
+                  <input id="price" type="number" min="0.01" step="0.05">
+                </div>
+                <div class="summary">
+                  <div><span class="muted">Estimated total</span><b id="estValue">–</b></div>
+                  <div><span class="muted" id="availLabel">Cash available</span><span id="availValue">–</span></div>
+                </div>
+                <button id="submitOrder" class="submit-order buy" type="button">Buy</button>
+              </div>
+
+              <div class="panel">
+                <div class="panel-head"><h3>Order book</h3><span class="muted" style="font-size:12px">Click a price to use it</span></div>
+                <div class="book-head"><span>Price</span><span>Shares</span><span>Orders</span></div>
+                <div id="asks"></div>
+                <div class="spread"><span class="muted">Spread</span><b id="spread">–</b></div>
+                <div id="bids"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- the other pages are drawn by JavaScript into these containers -->
+        <section class="page hidden" data-page="map" id="page-map"></section>
+        <section class="page hidden" data-page="portfolio" id="page-portfolio"></section>
+        <section class="page hidden" data-page="community" id="page-community"></section>
+        <section class="page hidden" data-page="profile" id="page-profile"></section>
+        <section class="page hidden" data-page="alerts" id="page-alerts"></section>
+        <section class="page hidden" data-page="history" id="page-history"></section>
+        <section class="page hidden" data-page="settings" id="page-settings"></section>
+      </main>
     </div>
-  </header>
+  </div>
 
-  <section class="tickers" id="tickers"></section>
-
-  <main>
-    <!-- ======================= MARKET TAB ======================= -->
-    <div id="tab-market" class="grid">
-      <div class="col">
-        <div class="panel">
-          <div class="stock-head">
-            <h2 id="selName">–</h2>
-            <span class="big num" id="selPrice">–</span>
-            <span class="num" id="selChange"></span>
-          </div>
-          <div class="stats">
-            <span>Open <b class="num" id="selOpen">–</b></span>
-            <span>High <b class="num" id="selHigh">–</b></span>
-            <span>Low <b class="num" id="selLow">–</b></span>
-            <span>Volume <b class="num" id="selVol">–</b></span>
-          </div>
-          <div class="chart-box"><canvas id="chart"></canvas></div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-head"><h3>My open orders</h3></div>
-          <div class="scroll">
-            <table>
-              <thead><tr><th>#</th><th>Stock</th><th>Side</th><th>Type</th><th class="r">Price</th><th class="r">Filled</th><th></th></tr></thead>
-              <tbody id="openOrders"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-head"><h3>Recent trades (all stocks)</h3></div>
-          <div class="scroll">
-            <table>
-              <thead><tr><th>Time</th><th>Stock</th><th class="r">Price</th><th class="r">Qty</th><th>Buyer</th><th>Seller</th></tr></thead>
-              <tbody id="recentTrades"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <div class="col">
-        <div class="panel">
-          <div class="panel-head"><h3>Place order · <span id="formSymbol"></span></h3></div>
-          <div class="side-toggle">
-            <button class="buy active" data-side="BUY">Buy</button>
-            <button class="sell" data-side="SELL">Sell</button>
-          </div>
-          <div class="type-toggle">
-            <label><input type="radio" name="otype" value="LIMIT" checked> Limit</label>
-            <label><input type="radio" name="otype" value="MARKET"> Market</label>
-          </div>
-          <label for="qty">Quantity (shares)</label>
-          <input id="qty" type="number" min="1" step="1" value="10">
-          <div id="priceWrap">
-            <label for="price">Limit price</label>
-            <input id="price" type="number" min="0.01" step="0.05">
-          </div>
-          <div class="summary">
-            <div><span class="muted">Estimated value</span><span class="num" id="estValue">–</span></div>
-            <div><span class="muted" id="availLabel">Available cash</span><span class="num" id="availValue">–</span></div>
-          </div>
-          <button id="submitOrder" class="buy">Buy</button>
-        </div>
-
-        <div class="panel">
-          <div class="panel-head"><h3>Order book</h3><span class="muted" id="bookSymbol"></span></div>
-          <div class="book-head"><span>Price</span><span>Qty</span><span>Orders</span></div>
-          <div id="asks"></div>
-          <div class="spread" id="spread">–</div>
-          <div id="bids"></div>
-        </div>
-      </div>
+  <div class="overlay hidden" id="searchOverlay">
+    <div class="search-box" role="dialog" aria-label="Find a stock">
+      <input id="searchInput" placeholder="Type a company or symbol, then press Enter" autocomplete="off">
+      <div class="search-results" id="searchResults"></div>
     </div>
+  </div>
+  <div id="toasts" aria-live="polite"></div>
 
-    <!-- ======================= PORTFOLIO TAB ======================= -->
-    <div id="tab-portfolio" class="hidden">
-      <div class="cards">
-        <div class="card"><small>Total value</small><span class="num" id="pTotal">–</span></div>
-        <div class="card"><small>Profit / loss (vs ₹1,00,000 start)</small><span class="num" id="pPnl">–</span></div>
-        <div class="card"><small>Cash (available / reserved)</small><span class="num" id="pCash">–</span></div>
-        <div class="card"><small>Holdings value</small><span class="num" id="pHoldings">–</span></div>
-      </div>
-      <div class="panel">
-        <div class="panel-head"><h3>Holdings</h3></div>
-        <table>
-          <thead><tr><th>Stock</th><th class="r">Shares</th><th class="r">Listed for sale</th><th class="r">Avg price</th><th class="r">Last price</th><th class="r">Value</th><th class="r">P / L</th></tr></thead>
-          <tbody id="holdings"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- ======================= HISTORY TAB ======================= -->
-    <div id="tab-history" class="hidden">
-      <div class="panel">
-        <div class="panel-head">
-          <h3>My trade history</h3>
-          <button id="exportBtn">Download CSV</button>
-        </div>
-        <table>
-          <thead><tr><th>Time</th><th>Stock</th><th>Side</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Value</th><th>Counterparty</th></tr></thead>
-          <tbody id="myTrades"></tbody>
-        </table>
-      </div>
-    </div>
-  </main>
-
-  <div id="toasts"></div>
-
-  <!-- Chart.js (price chart library), loaded from a CDN -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script src="/js/app.js"></script>
+  <!-- TradingView Lightweight Charts (Apache 2.0), stored in the project so it works offline -->
+  <script src="/vendor/lightweight-charts.standalone.production.js"></script>
+  <script type="module" src="/js/app.js"></script>
 </body>
 </html>

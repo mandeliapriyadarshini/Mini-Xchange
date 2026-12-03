@@ -1,301 +1,194 @@
-// Mini-Xchange front end.
-// The page only DISPLAYS data: every rule (matching, validation, money) lives in the Java server.
+// Start-up and navigation. Each page lives in its own module; this file connects them:
+// it reads the address (#/markets/BYTE, #/portfolio, #/u/aisha_invests...) and shows that page.
+import { $, $$, api, state, session, fmt, money, pct, cls, esc, ago, avatar, icon, toast, on, emit, logout } from "./core.js";
+import { connectLive } from "./live.js";
+import { initMarkets, selectStock, selectedSymbol, restyleChart } from "./markets.js";
+import { initMap, showMap, hideMap } from "./map.js";
+import { initPortfolio, showPortfolio, hidePortfolio } from "./portfolio.js";
+import { initCommunity, showCommunity, hideCommunity, initProfile, showProfile, hideProfile, setRequestBadge } from "./community.js";
+import { initAlerts, showAlerts, hideAlerts, initHistory, showHistory, initSettings, showSettings } from "./pages.js";
 
-// ------------------------------------------------------------ session
-let token = null, username = null;
-try {
-  token = localStorage.getItem("minix_token");
-  username = localStorage.getItem("minix_user");
-} catch (ignored) {}
-if (!token) window.location.href = "/";
+if (!session.token) window.location.href = "/";
 
-const state = {
-  selected: null,        // symbol currently shown
-  side: "BUY",
-  type: "LIMIT",
-  stocks: {},            // symbol -> stock JSON
-  books: {},             // symbol -> order book JSON
-  portfolio: null,
-  recent: [],            // latest trades (all stocks)
+// ------------------------------------------------------------ routing
+const pages = {
+  markets:   { nav: "markets",   show: (arg) => selectStock(arg || selectedSymbol() || state.order[0]) },
+  map:       { nav: "map",       show: showMap, hide: hideMap },
+  portfolio: { nav: "portfolio", show: showPortfolio, hide: hidePortfolio },
+  community: { nav: "community", show: showCommunity, hide: hideCommunity },
+  profile:   { nav: "community", show: showProfile, hide: hideProfile },
+  alerts:    { nav: "alerts",    show: showAlerts, hide: hideAlerts },
+  history:   { nav: "history",   show: showHistory },
+  settings:  { nav: "settings",  show: showSettings },
 };
+let current = null;
 
-// ------------------------------------------------------------ helpers
-const $ = (id) => document.getElementById(id);
-const fmt = (n) => n == null ? "–" : Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const money = (n) => "₹" + fmt(n);
-const time = (ms) => new Date(ms).toLocaleTimeString("en-GB");
-const signed = (n) => (n >= 0 ? "+" : "") + fmt(n);
-const cls = (n) => n > 0 ? "up" : n < 0 ? "down" : "";
-const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-
-/** Calls the Java API. GET for reads; POST sends form fields. Throws with the server's message. */
-async function api(path, fields) {
-  const opts = { headers: { "X-Auth-Token": token } };
-  if (fields) { opts.method = "POST"; opts.body = new URLSearchParams(fields); }
-  const res = await fetch("/api/" + path, opts);
-  const data = await res.json();
-  if (res.status === 401) { logout(); throw new Error(data.error); }
-  if (!res.ok) throw new Error(data.error || "Request failed");
-  return data;
+function route() {
+  const [, name = "markets", arg] = location.hash.split("/");   // "#/markets/BYTE" -> markets, BYTE
+  const key = name === "u" ? "profile" : pages[name] ? name : "markets";
+  if (current && current !== key) pages[current].hide?.();
+  current = key;
+  $$("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== key));
+  $$(".nav a").forEach(a => { if (a.dataset.route === pages[key].nav) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  if (key !== "markets") document.title = "Mini-Xchange";
+  Promise.resolve(pages[key].show(arg ? decodeURIComponent(arg) : undefined)).catch(e => toast(e.message, "err"));
+  window.scrollTo({ top: 0 });
 }
 
-function toast(msg, kind = "") {
-  const el = document.createElement("div");
-  el.className = "toast " + kind;
-  el.textContent = msg;
-  $("toasts").appendChild(el);
-  setTimeout(() => el.remove(), 4500);
+// ------------------------------------------------------------ ticker tape
+function buildTape() {
+  const items = state.order.map(sym => `<button class="tape-item" type="button" data-symbol="${sym}"><b>${sym}</b><span data-tp="${sym}"></span><span data-tc="${sym}"></span></button>`).join("");
+  $("#tape").innerHTML = items + items;   // twice, so the scroll can loop without a gap
+  $("#tape").onclick = (e) => { const b = e.target.closest("[data-symbol]"); if (b) location.hash = "#/markets/" + b.dataset.symbol; };
 }
-
-function logout() {
-  fetch("/api/logout", { method: "POST", headers: { "X-Auth-Token": token } }).catch(() => {});
-  try { localStorage.removeItem("minix_token"); localStorage.removeItem("minix_user"); } catch (ignored) {}
-  window.location.href = "/";
-}
-
-// ------------------------------------------------------------ chart (Chart.js)
-const chart = new Chart($("chart"), {
-  type: "line",
-  data: { labels: [], datasets: [{ data: [], borderColor: "#4f8cff", borderWidth: 2, pointRadius: 0, tension: 0.15, fill: true,
-          backgroundColor: "rgba(79,140,255,0.08)" }] },
-  options: {
-    animation: false, maintainAspectRatio: false,
-    plugins: { legend: { display: false } },
-    scales: {
-      x: { ticks: { color: "#8b96ad", maxTicksLimit: 8 }, grid: { color: "rgba(34,44,64,0.5)" } },
-      y: { ticks: { color: "#8b96ad" }, grid: { color: "rgba(34,44,64,0.5)" } },
-    },
-  },
-});
-
-async function loadHistory(symbol) {
-  const h = await api("history?symbol=" + symbol);
-  chart.data.labels = h.points.map(p => time(p.t));
-  chart.data.datasets[0].data = h.points.map(p => p.p);
-  chart.update();
-}
-
-function addChartPoint(trade) {
-  chart.data.labels.push(time(trade.time));
-  chart.data.datasets[0].data.push(trade.price);
-  if (chart.data.labels.length > 300) { chart.data.labels.shift(); chart.data.datasets[0].data.shift(); }
-}
-
-// ------------------------------------------------------------ rendering
-function renderTickers() {
-  const box = $("tickers");
-  for (const s of Object.values(state.stocks)) {
-    let el = $("tk-" + s.symbol);
-    if (!el) {
-      el = document.createElement("div");
-      el.className = "ticker";
-      el.id = "tk-" + s.symbol;
-      el.onclick = () => selectStock(s.symbol);
-      box.appendChild(el);
-    }
-    const old = Number(el.dataset.price || s.price);
-    if (s.price !== old) {
-      el.classList.remove("flash-up", "flash-down");
-      void el.offsetWidth;   // restart the CSS animation
-      el.classList.add(s.price > old ? "flash-up" : "flash-down");
-    }
-    el.dataset.price = s.price;
-    el.classList.toggle("selected", s.symbol === state.selected);
-    el.innerHTML = `<div class="sym">${esc(s.symbol)}</div><div class="name">${esc(s.name)}</div>
-      <div class="row"><span class="px num">${fmt(s.price)}</span>
-      <span class="num ${cls(s.changePct)}">${signed(s.changePct)}%</span></div>`;
+function updateTape() {
+  for (const sym of state.order) {
+    const s = state.stocks[sym];
+    $$(`[data-tp="${sym}"]`).forEach(el => el.textContent = fmt(s.price));
+    $$(`[data-tc="${sym}"]`).forEach(el => { el.textContent = pct(s.changePct); el.className = cls(s.changePct); });
   }
 }
 
-function renderSelected() {
-  const s = state.stocks[state.selected];
-  if (!s) return;
-  $("selName").textContent = `${s.symbol} · ${s.name}`;
-  $("selPrice").textContent = fmt(s.price);
-  $("selChange").textContent = `${signed(s.price - s.open)} (${signed(s.changePct)}%)`;
-  $("selChange").className = "num " + cls(s.changePct);
-  $("selOpen").textContent = fmt(s.open);
-  $("selHigh").textContent = fmt(s.high);
-  $("selLow").textContent = fmt(s.low);
-  $("selVol").textContent = s.volume.toLocaleString("en-IN");
-  $("formSymbol").textContent = s.symbol;
-  $("bookSymbol").textContent = s.symbol;
-}
-
-function renderBook() {
-  const book = state.books[state.selected];
-  if (!book) return;
-  const maxQty = Math.max(1, ...book.asks.map(l => l.quantity), ...book.bids.map(l => l.quantity));
-  const row = (l, side) => `<div class="book-row ${side}" data-price="${l.price}">
-      <div class="bar" style="width:${(l.quantity / maxQty * 100).toFixed(1)}%"></div>
-      <span>${fmt(l.price)}</span><span>${l.quantity}</span><span>${l.orders}</span></div>`;
-  // asks are shown highest at the top, so the best (lowest) ask sits just above the spread
-  $("asks").innerHTML = book.asks.slice().reverse().map(l => row(l, "ask")).join("") || `<div class="empty">No sellers</div>`;
-  $("bids").innerHTML = book.bids.map(l => row(l, "bid")).join("") || `<div class="empty">No buyers</div>`;
-  const bestAsk = book.asks[0], bestBid = book.bids[0];
-  $("spread").textContent = bestAsk && bestBid
-    ? `Spread ${fmt(bestAsk.price - bestBid.price)}`
-    : "–";
-  // clicking a level copies its price into the order form
-  document.querySelectorAll(".book-row").forEach(r => r.onclick = () => {
-    $("price").value = r.dataset.price; updateEstimate();
-  });
-}
-
-function renderRecent() {
-  $("recentTrades").innerHTML = state.recent.slice(0, 40).map(t => `<tr>
-      <td class="num muted">${time(t.time)}</td><td><b>${esc(t.symbol)}</b></td>
-      <td class="r num ${t.side === "BUY" ? "up" : "down"}">${fmt(t.price)}</td><td class="r num">${t.quantity}</td>
-      <td>${t.buyer === username ? "<b>You</b>" : esc(t.buyer)}</td>
-      <td>${t.seller === username ? "<b>You</b>" : esc(t.seller)}</td></tr>`).join("")
-    || `<tr><td colspan="6" class="empty">No trades yet</td></tr>`;
-}
-
-async function refreshOpenOrders() {
-  const orders = await api("orders");
-  $("openOrders").innerHTML = orders.map(o => `<tr>
-      <td class="num muted">${o.id}</td><td><b>${esc(o.symbol)}</b></td>
-      <td><span class="tag ${o.side}">${o.side}</span></td><td>${o.type}</td>
-      <td class="r num">${fmt(o.price)}</td><td class="r num">${o.filled} / ${o.quantity}</td>
-      <td class="r"><button class="ghost small" onclick="cancelOrder(${o.id})">Cancel</button></td></tr>`).join("")
-    || `<tr><td colspan="7" class="empty">No open orders</td></tr>`;
-}
-
+// ------------------------------------------------------------ portfolio value in the top bar
 async function refreshPortfolio() {
-  const p = await api("portfolio");
-  state.portfolio = p;
-  $("topValue").textContent = money(p.totalValue);
-  $("topPnl").textContent = `${signed(p.totalPnlPct)}%`;
-  $("topPnl").className = "num " + cls(p.totalPnl);
-  $("pTotal").textContent = money(p.totalValue);
-  $("pPnl").textContent = `${signed(p.totalPnl)} (${signed(p.totalPnlPct)}%)`;
-  $("pPnl").className = "num " + cls(p.totalPnl);
-  $("pCash").textContent = `${money(p.availableCash)} / ${money(p.reservedCash)}`;
-  $("pHoldings").textContent = money(p.holdingsValue);
-  $("holdings").innerHTML = p.holdings.map(h => `<tr>
-      <td><b>${esc(h.symbol)}</b></td><td class="r num">${h.quantity}</td><td class="r num">${h.reserved}</td>
-      <td class="r num">${fmt(h.avgPrice)}</td><td class="r num">${fmt(h.lastPrice)}</td>
-      <td class="r num">${fmt(h.value)}</td>
-      <td class="r num ${cls(h.pnl)}">${signed(h.pnl)} (${signed(h.pnlPct)}%)</td></tr>`).join("")
-    || `<tr><td colspan="7" class="empty">You don't own any shares yet. Buy some from the Market tab!</td></tr>`;
-  updateEstimate();
-}
-
-async function refreshMyTrades() {
-  const trades = await api("mytrades");
-  $("myTrades").innerHTML = trades.map(t => `<tr>
-      <td class="num muted">${new Date(t.time).toLocaleString("en-GB")}</td><td><b>${esc(t.symbol)}</b></td>
-      <td><span class="tag ${t.side}">${t.side}</span></td><td class="r num">${t.quantity}</td>
-      <td class="r num">${fmt(t.price)}</td><td class="r num">${fmt(t.value)}</td><td>${esc(t.counterparty)}</td></tr>`).join("")
-    || `<tr><td colspan="7" class="empty">No trades yet</td></tr>`;
-}
-
-// ------------------------------------------------------------ order form
-function updateEstimate() {
-  const s = state.stocks[state.selected];
-  if (!s) return;
-  const qty = Number($("qty").value) || 0;
-  const price = state.type === "LIMIT" ? Number($("price").value) || 0 : s.price;
-  $("estValue").textContent = (state.type === "MARKET" ? "≈ " : "") + money(qty * price);
-  const p = state.portfolio;
-  if (state.side === "BUY") {
-    $("availLabel").textContent = "Available cash";
-    $("availValue").textContent = p ? money(p.availableCash) : "–";
-  } else {
-    const h = p ? p.holdings.find(x => x.symbol === s.symbol) : null;
-    $("availLabel").textContent = "Shares available to sell";
-    $("availValue").textContent = h ? (h.quantity - h.reserved) : 0;
-  }
-}
-
-function setSide(side) {
-  state.side = side;
-  document.querySelectorAll(".side-toggle button").forEach(b => b.classList.toggle("active", b.dataset.side === side));
-  const btn = $("submitOrder");
-  btn.className = side.toLowerCase();
-  btn.textContent = `${side === "BUY" ? "Buy" : "Sell"} ${state.selected || ""}`;
-  updateEstimate();
-}
-
-async function submitOrder() {
-  const fields = { symbol: state.selected, side: state.side, type: state.type, quantity: $("qty").value };
-  if (state.type === "LIMIT") fields.price = $("price").value;
   try {
-    const r = await api("orders", fields);
-    toast(r.message, r.filled > 0 ? "ok" : "");
-    await Promise.all([refreshPortfolio(), refreshOpenOrders()]);
-  } catch (e) {
-    toast(e.message, "err");   // e.g. "Insufficient funds: ..." from InsufficientFundsException
-  }
+    const p = await api("portfolio");
+    state.portfolio = p;
+    $("#topValue").textContent = money(p.totalValue);
+    $("#topPnl").textContent = pct(p.totalPnlPct);
+    $("#topPnl").className = cls(p.totalPnl);
+    emit("portfolio", p);
+  } catch (ignored) {}
 }
 
-async function cancelOrder(id) {
+// ------------------------------------------------------------ notifications
+let lastNotification = 0, firstLoad = true;
+const NOTIF_ICON = { ALERT: "bell", FOLLOW_REQUEST: "user-plus", NEW_FOLLOWER: "user-plus", FOLLOW_ACCEPTED: "community" };
+
+async function pollNotifications(full = false) {
   try {
-    const r = await api("orders/cancel", { id });
-    toast(r.message);
-    await Promise.all([refreshPortfolio(), refreshOpenOrders()]);
-  } catch (e) { toast(e.message, "err"); }
-}
-window.cancelOrder = cancelOrder;
-
-async function selectStock(symbol) {
-  state.selected = symbol;
-  $("price").value = state.stocks[symbol].price.toFixed(2);
-  renderTickers(); renderSelected(); renderBook(); setSide(state.side);
-  await loadHistory(symbol);
-}
-
-// ------------------------------------------------------------ live feed (Server-Sent Events)
-function connectLive() {
-  const es = new EventSource("/api/stream");
-  es.onopen = () => $("liveDot").classList.add("on");
-  es.onerror = () => $("liveDot").classList.remove("on");   // the browser reconnects automatically
-  es.onmessage = (ev) => {
-    const msg = JSON.parse(ev.data);
-    msg.stocks.forEach(s => state.stocks[s.symbol] = s);
-    state.books = msg.books;
-
-    let mine = false;
-    // msg.trades is newest first; add oldest first so the chart stays in time order
-    msg.trades.slice().reverse().forEach(t => {
-      if (state.recent.some(r => r.id === t.id)) return;
-      state.recent.unshift(t);
-      if (t.symbol === state.selected) addChartPoint(t);
-      if (t.buyer === username || t.seller === username) mine = true;
-    });
-    state.recent = state.recent.slice(0, 50);
-    chart.update();
-
-    if (!state.selected && msg.stocks.length) selectStock(msg.stocks[0].symbol);
-    renderTickers(); renderSelected(); renderBook(); renderRecent();
-    if (mine) {
-      toast("One of your orders just traded.", "ok");
-      refreshPortfolio(); refreshOpenOrders();
+    const r = await api("notifications?after=" + (full ? 0 : lastNotification));
+    const badge = $("#bellBadge");
+    badge.textContent = r.unread > 9 ? "9+" : r.unread;
+    badge.classList.toggle("hidden", !r.unread);
+    if (full) renderNotifications(r.items);
+    if (!r.items.length) return;
+    const newest = r.items[0].id;
+    if (!firstLoad && !full) {
+      for (const n of r.items.slice().reverse()) {
+        toast(n.message, n.type === "ALERT" ? "gold" : "ok");
+        emit("notification", n);
+        if (n.type === "ALERT") emit("alerts-changed");
+        else emit("network-changed");
+      }
     }
-  };
+    lastNotification = Math.max(lastNotification, newest);
+    firstLoad = false;
+  } catch (ignored) {}
 }
 
-// ------------------------------------------------------------ wiring
-document.querySelectorAll(".nav button").forEach(b => b.onclick = () => {
-  document.querySelectorAll(".nav button").forEach(x => x.classList.toggle("active", x === b));
-  ["market", "portfolio", "history"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
-  if (b.dataset.tab === "portfolio") refreshPortfolio();
-  if (b.dataset.tab === "history") refreshMyTrades();
-});
-document.querySelectorAll(".side-toggle button").forEach(b => b.onclick = () => setSide(b.dataset.side));
-document.querySelectorAll("input[name=otype]").forEach(r => r.onchange = () => {
-  state.type = r.value;
-  $("priceWrap").classList.toggle("hidden", state.type === "MARKET");
-  updateEstimate();
-});
-$("qty").oninput = updateEstimate;
-$("price").oninput = updateEstimate;
-$("submitOrder").onclick = submitOrder;
-$("logoutBtn").onclick = logout;
-$("exportBtn").onclick = () => { window.location.href = "/api/export?token=" + encodeURIComponent(token); };
-$("who").textContent = username;
+function renderNotifications(items) {
+  $("#notifList").innerHTML = items.length ? items.map(n => `
+    <div class="notif ${n.read ? "" : "unread"}"><span class="ico">${icon(NOTIF_ICON[n.type] || "info")}</span>
+      <div>${linkify(esc(n.message))}<time>${ago(n.time)}</time></div></div>`).join("")
+    : `<div class="empty">Nothing yet. Price alerts and follow activity show up here.</div>`;
+}
+/** Turns "@name" into a link to that profile. */
+const linkify = (text) => text.replace(/@([A-Za-z0-9_]{3,20})/g, `<a href="#/u/$1">@$1</a>`);
 
-connectLive();
-refreshPortfolio().catch(() => {});
-refreshOpenOrders().catch(() => {});
-setInterval(() => refreshPortfolio().catch(() => {}), 3000);   // keep profit/loss live
+async function refreshRequests() {
+  try { setRequestBadge((await api("community/network")).requests.length); } catch (ignored) {}
+}
+
+// ------------------------------------------------------------ search (press "/")
+let results = [], active = 0;
+function openSearch() {
+  $("#searchOverlay").classList.remove("hidden");
+  $("#searchInput").value = "";
+  renderSearch();
+  $("#searchInput").focus();
+}
+function closeSearch() { $("#searchOverlay").classList.add("hidden"); }
+function renderSearch() {
+  const q = $("#searchInput").value.trim().toLowerCase();
+  results = state.order.map(s => state.stocks[s]).filter(s => !q || s.symbol.toLowerCase().includes(q) || s.name.toLowerCase().includes(q) || s.sector.toLowerCase().includes(q)).slice(0, 12);
+  active = 0;
+  $("#searchResults").innerHTML = results.map((s, i) => `<button type="button" data-symbol="${s.symbol}" aria-selected="${i === 0}">
+      <b>${s.symbol}</b><span>${esc(s.name)} <span class="muted">${esc(s.sector)}</span></span><span>${fmt(s.price)}</span><span class="${cls(s.changePct)}">${pct(s.changePct)}</span></button>`).join("")
+    || `<div class="empty">No company matches “${esc(q)}”.</div>`;
+}
+function pick(sym) { closeSearch(); location.hash = "#/markets/" + sym; }
+
+// ------------------------------------------------------------ account
+async function loadMe() {
+  try {
+    state.me = await api("me");
+    $("#meBtn").innerHTML = avatar(state.me.displayName, state.me.color);
+    $("#myProfileLink").href = "#/u/" + state.me.username;
+  } catch (ignored) {}
+}
+
+// ------------------------------------------------------------ start
+async function start() {
+  try { (await api("watchlist")).forEach(s => state.watchlist.add(s)); } catch (ignored) {}
+  loadMe();
+
+  on("stocks-ready", () => {
+    buildTape();
+    initMarkets(); initMap(); initPortfolio(); initCommunity(); initProfile(); initAlerts(); initHistory(); initSettings();
+    window.addEventListener("hashchange", route);
+    route();
+  });
+  on("tick", updateTape);
+  on("portfolio-stale", refreshPortfolio);
+  on("me-changed", loadMe);
+  on("network-changed", refreshRequests);
+  on("theme", restyleChart);
+  connectLive(null);
+
+  refreshPortfolio();
+  setInterval(refreshPortfolio, 3000);
+  pollNotifications();
+  setInterval(pollNotifications, 4000);
+  refreshRequests();
+  setInterval(refreshRequests, 20_000);
+}
+
+// ------------------------------------------------------------ top bar wiring
+$("#logoutBtn").onclick = logout;
+$("#searchBtn").onclick = openSearch;
+$("#searchInput").oninput = renderSearch;
+$("#searchInput").onkeydown = (e) => {
+  const buttons = $$("#searchResults button");
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    active = (active + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % Math.max(1, buttons.length);
+    buttons.forEach((b, i) => b.setAttribute("aria-selected", i === active));
+    buttons[active]?.scrollIntoView({ block: "nearest" });
+  } else if (e.key === "Enter" && results[active]) pick(results[active].symbol);
+  else if (e.key === "Escape") closeSearch();
+};
+$("#searchResults").onclick = (e) => { const b = e.target.closest("[data-symbol]"); if (b) pick(b.dataset.symbol); };
+$("#searchOverlay").onclick = (e) => { if (e.target.id === "searchOverlay") closeSearch(); };
+document.addEventListener("keydown", (e) => {
+  const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
+  if ((e.key === "/" && !typing) || (e.key === "k" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); openSearch(); }
+  if (e.key === "Escape") { closeSearch(); $("#notifPanel").classList.add("hidden"); $("#meMenu").classList.add("hidden"); }
+});
+
+$("#bellBtn").onclick = async (e) => {
+  e.stopPropagation();
+  $("#meMenu").classList.add("hidden");
+  const panel = $("#notifPanel");
+  panel.classList.toggle("hidden");
+  if (!panel.classList.contains("hidden")) await pollNotifications(true);
+};
+$("#markRead").onclick = async () => { await api("notifications/read", {}); pollNotifications(true); };
+$("#meBtn").onclick = (e) => { e.stopPropagation(); $("#notifPanel").classList.add("hidden"); $("#meMenu").classList.toggle("hidden"); };
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".bell-wrap")) $("#notifPanel").classList.add("hidden");
+  if (!e.target.closest(".me-wrap")) $("#meMenu").classList.add("hidden");
+  if (e.target.closest("#notifList a, #meMenu a")) { $("#notifPanel").classList.add("hidden"); $("#meMenu").classList.add("hidden"); }
+});
+
+start();

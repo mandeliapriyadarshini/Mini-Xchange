@@ -4,6 +4,8 @@ import com.minix.data.HoldingRecord;
 import com.minix.data.Storage;
 import com.minix.data.UserRecord;
 import com.minix.exceptions.AuthException;
+import com.minix.exceptions.InvalidRequestException;
+import com.minix.exceptions.NotFoundException;
 import com.minix.model.HumanTrader;
 
 import java.nio.charset.StandardCharsets;
@@ -37,6 +39,12 @@ public class AuthService {
 
     /** @return a login token for the new user */
     public String register(String username, String password) throws AuthException {
+        createAccount(username, password);
+        return login(username.trim(), password);
+    }
+
+    /** Checks the rules and stores the new user. Also used to create the demo traders. */
+    public void createAccount(String username, String password) throws AuthException {
         username = username == null ? "" : username.trim();
         if (!USERNAME.matcher(username).matches()) {
             throw new AuthException("Username must be 3-20 letters, digits or underscores.");
@@ -44,11 +52,31 @@ public class AuthService {
         if (username.toLowerCase().startsWith("bot")) {
             throw new AuthException("Usernames starting with 'bot' are reserved.");
         }
+        checkPassword(password);
+        storage.createUser(username, hash(username, password), HumanTrader.STARTING_CASH);
+    }
+
+    private static void checkPassword(String password) throws AuthException {
         if (password == null || password.length() < 4) {
             throw new AuthException("Password must be at least 4 characters.");
         }
-        storage.createUser(username, hash(username, password), HumanTrader.STARTING_CASH);
-        return login(username, password);
+    }
+
+    /**
+     * Settings page: the old password must be right before it can be changed.
+     * A wrong password here is an InvalidRequestException (HTTP 400), not an AuthException
+     * (HTTP 401), because the user IS logged in and must not be sent back to the login page.
+     */
+    public void changePassword(HumanTrader trader, String oldPassword, String newPassword)
+            throws InvalidRequestException {
+        UserRecord user = storage.findUser(trader.getUsername());
+        if (user == null || !user.passwordHash().equals(hash(user.username(), oldPassword == null ? "" : oldPassword))) {
+            throw new InvalidRequestException("Your current password is not correct.");
+        }
+        if (newPassword == null || newPassword.length() < 4) {
+            throw new InvalidRequestException("New password must be at least 4 characters.");
+        }
+        storage.updatePassword(user.id(), hash(user.username(), newPassword));
     }
 
     /** @return a login token */
@@ -74,6 +102,21 @@ public class AuthService {
             throw new AuthException("Please log in first.");
         }
         return trader;
+    }
+
+    /**
+     * The ONE in-memory trader object for any user, logged in or not (loaded from the
+     * database the first time). Used to show other people's portfolios and by the demo
+     * traders, so everyone shares the same object the engine trades with.
+     */
+    public HumanTrader trader(String username) throws NotFoundException {
+        HumanTrader cached = username == null ? null : loaded.get(username);
+        if (cached != null) return cached;
+        UserRecord user = username == null ? null : storage.findUser(username.trim());
+        if (user == null) {
+            throw new NotFoundException("No trader called '" + username + "'.");
+        }
+        return loaded.computeIfAbsent(user.username(), name -> toTrader(user));
     }
 
     private static HumanTrader toTrader(UserRecord user) {
