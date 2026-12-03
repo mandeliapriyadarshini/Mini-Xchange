@@ -197,7 +197,7 @@ function renderHeader() {
   $("#watchBtn span").textContent = watching ? "Watching" : "Watch";
   $("#ticketSym").textContent = s.symbol;
   $("#alertSym").textContent = s.symbol;
-  document.title = `${s.symbol} ${fmt(s.price)} | Mini-Xchange`;
+  document.title = `${s.symbol} ${fmt(s.price)} | mini-xchange`;
 }
 
 function renderBook() {

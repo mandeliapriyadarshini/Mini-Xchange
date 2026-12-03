@@ -32,7 +32,7 @@ function route() {
   current = key;
   $$("[data-page]").forEach(p => p.classList.toggle("hidden", p.dataset.page !== key));
   $$(".nav a").forEach(a => { if (a.dataset.route === pages[key].nav) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-  if (key !== "markets") document.title = "Mini-Xchange";
+  if (key !== "markets") document.title = "mini-xchange";
   Promise.resolve(pages[key].show(arg ? decodeURIComponent(arg) : undefined)).catch(e => toast(e.message, "err"));
   window.scrollTo({ top: 0 });
 }

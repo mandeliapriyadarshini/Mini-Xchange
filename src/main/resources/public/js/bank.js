@@ -22,7 +22,7 @@ function renderLinkForm() {
       </div>
       <div class="panel">
         <div class="panel-head"><h3>How it works</h3></div>
-        <div class="note" style="margin-bottom:14px">${icon("info")}<span>This is part of the simulation. No real bank is connected, and Mini-Xchange never asks for real account numbers, card numbers or passwords.</span></div>
+        <div class="note" style="margin-bottom:14px">${icon("info")}<span>This is part of the simulation. No real bank is connected, and mini-xchange never asks for real account numbers, card numbers or passwords.</span></div>
         <div class="insights">
           <div><span class="muted">1. Pick a bank</span><span>A made-up account number is created for you</span></div>
           <div><span class="muted">2. Add money</span><span>Moves play money into your trading cash</span></div>

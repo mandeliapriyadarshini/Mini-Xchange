@@ -123,7 +123,7 @@ function preview() {
 
 export function initSettings() {
   $("#page-settings").innerHTML = `
-    <div class="page-head"><div><h2>Settings</h2><p>Your public profile, who can see your portfolio, and how Mini-Xchange looks.</p></div></div>
+    <div class="page-head"><div><h2>Settings</h2><p>Your public profile, who can see your portfolio, and how mini-xchange looks.</p></div></div>
     <div class="settings">
       <div class="panel">
         <div class="panel-head"><h3>Profile</h3></div>
@@ -165,7 +165,7 @@ export function initSettings() {
 
       <div class="panel">
         <div class="panel-head"><h3>About</h3></div>
-        <p style="margin:0">Mini-Xchange is a paper-trading simulator built in Java for the Object Oriented Programming course.
+        <p style="margin:0">mini-xchange is a paper-trading simulator built in Java for the Object Oriented Programming course.
         All companies and money are made up. Charts use <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> Lightweight Charts.</p>
       </div>
     </div>`;
