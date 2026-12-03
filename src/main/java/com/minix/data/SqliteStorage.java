@@ -3,11 +3,14 @@ package com.minix.data;
 import com.minix.exceptions.AuthException;
 import com.minix.exceptions.DataAccessException;
 import com.minix.model.AlertCondition;
+import com.minix.model.BankAccount;
+import com.minix.model.BankTransfer;
 import com.minix.model.FollowStatus;
 import com.minix.model.Notification;
 import com.minix.model.PriceAlert;
 import com.minix.model.Trade;
 import com.minix.model.Trader;
+import com.minix.model.TransferType;
 import com.minix.model.UserProfile;
 import com.minix.model.Visibility;
 
@@ -128,6 +131,26 @@ public class SqliteStorage implements Storage {
                             status      TEXT    NOT NULL,
                             time        INTEGER NOT NULL,
                             PRIMARY KEY (follower_id, followee_id)
+                        )""");
+            }
+            try (Statement st = connection.createStatement()) {
+                st.executeUpdate("""
+                        CREATE TABLE IF NOT EXISTS bank_accounts (
+                            user_id   INTEGER PRIMARY KEY REFERENCES users(id),
+                            bank_name TEXT    NOT NULL,
+                            nickname  TEXT,
+                            last_four TEXT    NOT NULL,
+                            balance   REAL    NOT NULL,
+                            linked_at INTEGER NOT NULL
+                        )""");
+                st.executeUpdate("""
+                        CREATE TABLE IF NOT EXISTS bank_transfers (
+                            id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                            user_id   INTEGER NOT NULL REFERENCES users(id),
+                            type      TEXT    NOT NULL,
+                            amount    REAL    NOT NULL,
+                            bank_name TEXT    NOT NULL,
+                            time      INTEGER NOT NULL
                         )""");
             }
             // MIGRATION: databases created by the first version have no profile columns yet
@@ -514,6 +537,89 @@ public class SqliteStorage implements Storage {
             throw new DataAccessException("Could not read follows", e);
         }
         return list;
+    }
+
+    // ================================================================ simulated bank account
+
+    @Override
+    public synchronized BankAccount findBankAccount(long userId) {
+        try (PreparedStatement ps = prepare("SELECT * FROM bank_accounts WHERE user_id = ?", userId);
+             ResultSet rs = ps.executeQuery()) {
+            if (!rs.next()) return null;
+            return new BankAccount(rs.getLong("user_id"), rs.getString("bank_name"), rs.getString("nickname"),
+                    rs.getString("last_four"), rs.getDouble("balance"), rs.getLong("linked_at"));
+        } catch (SQLException e) {
+            throw new DataAccessException("Could not read bank account", e);
+        }
+    }
+
+    @Override
+    public synchronized void saveBankAccount(BankAccount a) {
+        update("INSERT INTO bank_accounts (user_id, bank_name, nickname, last_four, balance, linked_at) "
+                + "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET bank_name = excluded.bank_name, "
+                + "nickname = excluded.nickname, last_four = excluded.last_four, balance = excluded.balance, "
+                + "linked_at = excluded.linked_at",
+                a.getUserId(), a.getBankName(), a.getNickname(), a.getLastFour(), a.getBalance(), a.getLinkedAt());
+    }
+
+    @Override
+    public synchronized void deleteBankAccount(long userId) {
+        update("DELETE FROM bank_accounts WHERE user_id = ?", userId);
+    }
+
+    /** TRANSACTION: three changes that must all happen, or none (e.g. if the program crashes halfway). */
+    @Override
+    public synchronized BankTransfer saveTransfer(Trader trader, BankAccount account, BankTransfer t) {
+        try {
+            connection.setAutoCommit(false);
+            try (PreparedStatement cash = prepare("UPDATE users SET cash = ? WHERE id = ?", trader.getCash(), trader.getId());
+                 PreparedStatement bank = prepare("UPDATE bank_accounts SET balance = ? WHERE user_id = ?",
+                         account.getBalance(), account.getUserId());
+                 PreparedStatement ins = prepare("INSERT INTO bank_transfers (user_id, type, amount, bank_name, time) "
+                         + "VALUES (?, ?, ?, ?, ?)", t.userId(), t.type().name(), t.amount(), t.bankName(), t.time())) {
+                cash.executeUpdate();
+                bank.executeUpdate();
+                ins.executeUpdate();
+                long id = lastInsertId();
+                connection.commit();
+                return new BankTransfer(id, t.userId(), t.type(), t.amount(), t.bankName(), t.time());
+            } catch (SQLException e) {
+                connection.rollback();
+                throw e;
+            } finally {
+                connection.setAutoCommit(true);
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("Could not save transfer", e);
+        }
+    }
+
+    @Override
+    public synchronized List<BankTransfer> findTransfers(long userId, int limit) {
+        List<BankTransfer> list = new ArrayList<>();
+        try (PreparedStatement ps = prepare("SELECT * FROM bank_transfers WHERE user_id = ? ORDER BY time DESC, id DESC LIMIT ?",
+                userId, limit); ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                list.add(new BankTransfer(rs.getLong("id"), rs.getLong("user_id"), TransferType.valueOf(rs.getString("type")),
+                        rs.getDouble("amount"), rs.getString("bank_name"), rs.getLong("time")));
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("Could not read transfers", e);
+        }
+        return list;
+    }
+
+    /** SQL does the adding up: CASE turns each withdrawal into a negative number, SUM adds them all. */
+    @Override
+    public synchronized double netDeposits(long userId) {
+        String sql = "SELECT COALESCE(SUM(CASE WHEN type = 'DEPOSIT' THEN amount ELSE -amount END), 0) "
+                   + "FROM bank_transfers WHERE user_id = ?";
+        try (PreparedStatement ps = prepare(sql, userId); ResultSet rs = ps.executeQuery()) {
+            rs.next();
+            return rs.getDouble(1);
+        } catch (SQLException e) {
+            throw new DataAccessException("Could not add up transfers", e);
+        }
     }
 
     // ================================================================ small JDBC helpers

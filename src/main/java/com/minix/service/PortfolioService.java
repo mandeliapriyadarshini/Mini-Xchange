@@ -1,6 +1,7 @@
 package com.minix.service;
 
 import com.minix.data.Storage;
+import com.minix.model.BankTransfer;
 import com.minix.data.TradeRecord;
 import com.minix.engine.MatchingEngine;
 import com.minix.exceptions.InvalidOrderException;
@@ -24,6 +25,9 @@ import java.util.TreeMap;
  *                  the trade history from the first trade to the last
  *   valueHistory() the portfolio's value over time, worked out by replaying the trade
  *                  history BACKWARDS from today, undoing one trade at a time
+ *
+ * Profit is always measured against the MONEY PUT IN (₹1,00,000 + bank deposits - bank
+ * withdrawals), so moving play money in from the simulated bank never counts as profit.
  */
 public class PortfolioService {
 
@@ -99,8 +103,10 @@ public class PortfolioService {
             m.put("cashWeight", total == 0 ? 0 : round2(t.getCash() / total * 100));
             m.put("holdingsValue", round2(holdingsValue));
             m.put("totalValue", round2(total));
-            m.put("totalPnl", round2(total - HumanTrader.STARTING_CASH));
-            m.put("totalPnlPct", round2((total - HumanTrader.STARTING_CASH) / HumanTrader.STARTING_CASH * 100));
+            double putIn = netInvested(t);
+            m.put("netInvested", round2(putIn));
+            m.put("totalPnl", round2(total - putIn));
+            m.put("totalPnlPct", round2((total - putIn) / putIn * 100));
             m.put("dayPnl", round2(dayPnl));
             m.put("holdings", rows);
             m.put("sectors", sectors);
@@ -108,8 +114,13 @@ public class PortfolioService {
         }
     }
 
-    /** Return in % since the ₹1,00,000 start. Used by the leaderboard. */
-    public double returnPct(Trader t) {
+    /** Money put in: ₹1,00,000 starting cash + deposits - withdrawals (simulated bank). */
+    public double netInvested(Trader t) {
+        return HumanTrader.STARTING_CASH + storage.netDeposits(t.getId());
+    }
+
+    /** Cash + every holding at today's price. */
+    public double totalValue(Trader t) {
         synchronized (engine) {
             double total = t.getCash();
             for (Map.Entry<String, Integer> h : t.getHoldings().entrySet()) {
@@ -119,8 +130,14 @@ public class PortfolioService {
                     // a stock removed from stocks.csv: ignore it
                 }
             }
-            return round2((total - HumanTrader.STARTING_CASH) / HumanTrader.STARTING_CASH * 100);
+            return round2(total);
         }
+    }
+
+    /** Return in % on the money put in. Used by the leaderboard. */
+    public double returnPct(Trader t) {
+        double putIn = netInvested(t);
+        return round2((totalValue(t) - putIn) / putIn * 100);
     }
 
     // ================================================================ analytics
@@ -211,9 +228,13 @@ public class PortfolioService {
      * and every time we pass a trade, undo it (a BUY gave away cash and got shares, so
      * undoing it gives the cash back and removes the shares). At each moment the value
      * is cash + shares x the price at that moment (read from the stock's candles).
+     * Bank transfers are undone too (a deposit undone = less cash and less money put in),
+     * and each point also carries "i", the money put in at that moment.
      */
     public List<Map<String, Object>> valueHistory(Trader t, int minutes, int points) {
         List<TradeRecord> trades = storage.findTradesForUser(t.getId(), TRADES_READ);   // newest first
+        List<BankTransfer> transfers = storage.findTransfers(t.getId(), TRADES_READ);    // newest first
+        double invested = netInvested(t);
         synchronized (engine) {
             double cash = t.getCash();
             Map<String, Integer> holdings = new HashMap<>(t.getHoldings());
@@ -224,6 +245,7 @@ public class PortfolioService {
             long step = Math.max(5_000, minutes * 60_000L / points);
             List<Map<String, Object>> result = new ArrayList<>();
             int next = 0;   // index of the next (older) trade still to undo
+            int nextTransfer = 0;
             for (int k = 0; k <= points; k++) {
                 long time = now - k * step;
                 while (next < trades.size() && trades.get(next).time() > time) {
@@ -231,6 +253,11 @@ public class PortfolioService {
                     int sign = tr.side().equals("BUY") ? 1 : -1;
                     cash += sign * tr.value();                               // BUY undone: cash back
                     holdings.merge(tr.symbol(), -sign * tr.quantity(), Integer::sum);   // shares removed
+                }
+                while (nextTransfer < transfers.size() && transfers.get(nextTransfer).time() > time) {
+                    BankTransfer bt = transfers.get(nextTransfer++);
+                    cash -= bt.type().cashSign() * bt.amount();       // deposit undone: that cash was not there yet
+                    invested -= bt.type().cashSign() * bt.amount();
                 }
                 double value = cash;
                 for (Map.Entry<String, Integer> h : holdings.entrySet()) {
@@ -240,6 +267,7 @@ public class PortfolioService {
                 Map<String, Object> point = new LinkedHashMap<>();
                 point.put("t", time / 1000);
                 point.put("v", round2(value));
+                point.put("i", round2(invested));
                 result.add(point);
             }
             Collections.reverse(result);   // oldest first, as charts expect

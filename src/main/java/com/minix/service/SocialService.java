@@ -40,7 +40,7 @@ public class SocialService {
     /** JSON keys that contain rupee amounts or share counts, removed when amounts are hidden. */
     private static final Set<String> AMOUNT_KEYS = Set.of("cash", "reservedCash", "availableCash",
             "holdingsValue", "totalValue", "totalPnl", "dayPnl", "quantity", "reserved", "value", "pnl",
-            "totalBought", "totalSold", "realisedPnl", "unrealisedPnl");
+            "totalBought", "totalSold", "realisedPnl", "unrealisedPnl", "netInvested");
 
     private final Storage storage;
     private final AuthService auth;
@@ -151,10 +151,10 @@ public class SocialService {
             List<Map<String, Object>> history = portfolios.valueHistory(trader, 180, 120);
             List<Object> trades = new ArrayList<>();
             for (TradeRecord t : storage.findTradesForUser(target.userId(), 25)) trades.add(t.toJson());
-            if (hide) {
-                for (Map<String, Object> p : history) {   // rupees -> % return
-                    p.put("v", PortfolioService.round2(((Double) p.get("v") - HumanTrader.STARTING_CASH)
-                            / HumanTrader.STARTING_CASH * 100));
+            for (Map<String, Object> p : history) {
+                double invested = (Double) p.remove("i");   // money put in: private, never sent to others
+                if (hide) {                                 // rupees -> % return on the money put in
+                    p.put("v", PortfolioService.round2(((Double) p.get("v") - invested) / invested * 100));
                 }
             }
             m.put("portfolio", hide ? stripAmounts(summary) : summary);
@@ -253,9 +253,7 @@ public class SocialService {
             row.put("isMe", p.userId() == viewer.getId());
             row.put("returnPct", portfolios.returnPct(trader));
             row.put("positions", trader.getHoldings().size());
-            row.put("totalValue", showValue
-                    ? PortfolioService.round2(HumanTrader.STARTING_CASH * (1 + portfolios.returnPct(trader) / 100))
-                    : null);
+            row.put("totalValue", showValue ? portfolios.totalValue(trader) : null);
             rows.add(row);
         }
         rows.sort(Comparator.comparingDouble((Map<String, Object> r) -> (Double) r.get("returnPct")).reversed());

@@ -46,15 +46,16 @@ export class PortfolioView {
 
   renderSummary(s) {
     const hidden = s.totalValue === undefined;   // amounts removed by the server
+    this.invested = s.netInvested ?? 100000;      // the chart's dashed "money put in" line
     this.slot("hero").innerHTML = hidden ? `
-        <small>Return since starting</small>
+        <small>Return on money put in</small>
         <div class="big ${cls(s.totalPnlPct)}">${pct(s.totalPnlPct)}</div>
         <div class="note">${"<svg><use href='#i-eye-off'/></svg>"}<span>This trader shares percentages only, so rupee amounts are hidden.</span></div>
         <div class="lines"><div><span class="muted">Kept as cash</span><b>${fmt(s.cashWeight)}%</b></div></div>`
       : `
         <small>Total value</small>
         <div class="big">${money(s.totalValue)}</div>
-        <span class="${pillCls(s.totalPnl)}">${signedMoney(s.totalPnl)} (${pct(s.totalPnlPct)}) since the ₹1,00,000 start</span>
+        <span class="${pillCls(s.totalPnl)}">${signedMoney(s.totalPnl)} (${pct(s.totalPnlPct)}) on ${money(s.netInvested)} put in</span>
         <div class="lines">
           <div><span class="muted">Since market open</span><b class="${cls(s.dayPnl)}">${signedMoney(s.dayPnl)}</b></div>
           <div><span class="muted">Invested in shares</span><b>${money(s.holdingsValue)}</b></div>
@@ -126,8 +127,8 @@ export class PortfolioView {
     this.chart.applyOptions({ localization: { priceFormatter: isPercent ? pct : fmt } });
     this.series.setData(points.map(p => ({ time: p.t, value: p.v })));
     if (this.baseline) this.series.removePriceLine(this.baseline);
-    this.baseline = this.series.createPriceLine({ price: isPercent ? 0 : 100000, color: chartColors().text, lineStyle: 2, lineWidth: 1,
-      axisLabelVisible: false, title: isPercent ? "start" : "₹1,00,000 start" });
+    this.baseline = this.series.createPriceLine({ price: isPercent ? 0 : (this.invested ?? 100000), color: chartColors().text, lineStyle: 2, lineWidth: 1,
+      axisLabelVisible: false, title: isPercent ? "break-even" : "money put in" });
     this.chart.timeScale().fitContent();
   }
 

@@ -50,6 +50,22 @@ public abstract class Trader {
         reservedCash = Math.max(0, round2(reservedCash - amount));
     }
 
+    /** Money arriving from the (simulated) linked bank account. */
+    public void depositCash(double amount) {
+        cash = round2(cash + amount);
+    }
+
+    /**
+     * Money leaving for the (simulated) linked bank account. Only AVAILABLE cash can leave:
+     * cash locked by open buy orders stays, otherwise those orders could not be paid for.
+     * @return false if there is not enough available cash
+     */
+    public boolean withdrawCash(double amount) {
+        if (amount > getAvailableCash() + 1e-9) return false;
+        cash = round2(cash - amount);
+        return true;
+    }
+
     // ---------------- shares ----------------
 
     public int getShares(String symbol) {

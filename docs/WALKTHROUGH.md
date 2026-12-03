@@ -93,6 +93,8 @@ They all call the engine, which is why its methods are `synchronized`. Without t
 ## 8. Database design
 
 ```
+bank_accounts  (user_id PK FK, bank_name, nickname, last_four, balance, linked_at)
+bank_transfers (id PK, user_id FK, type DEPOSIT|WITHDRAWAL, amount, bank_name, time)
 users         (id PK, username UNIQUE, password_hash, cash, created_at,
                display_name, bio, avatar_color, visibility, show_amounts, joined_at)
 holdings      (user_id FK → users.id, symbol, quantity, avg_price,  PK(user_id, symbol))
@@ -143,7 +145,14 @@ A **candle** summarises a slot of time: *open* (first trade), *high*, *low*, *cl
 ### Demo traders
 `DemoCommunity` creates ten ordinary user accounts. Each has a `TradingStrategy` (interface). `BaseStrategy` is an abstract class whose `decide()` method is `final` (the **template method pattern**): it fixes the recipe "sometimes sell, otherwise buy a sensible amount", and the subclasses (`SectorFocus`, `Momentum`, `Contrarian`, `Diversified`) only decide *which* stock. `MarketView` lets the same strategy code run on live prices (`live()`) or on past prices (`at(time)`), which is how their history is created the first time.
 
+### Simulated bank account
+`BankService` lets a user link one of five **made-up** banks (no real details are ever asked for; the last four digits are random) and move play money with `TransferType.DEPOSIT` or `WITHDRAWAL`, another **enum with an abstract method** (`apply()`). A transfer changes three things: the trader's cash, the bank balance, and a new row in `bank_transfers`. `SqliteStorage.saveTransfer` does all three in **one transaction**, so they happen together or not at all. Cash locked by open buy orders cannot be withdrawn (`Trader.withdrawCash` only uses *available* cash).
+
+Because money can be added, profit is measured against the **money put in** = ₹1,00,000 + deposits − withdrawals (`PortfolioService.netInvested`, added up in SQL with `SUM(CASE WHEN type = 'DEPOSIT' THEN amount ELSE -amount END)`). So depositing ₹50,000 adds ₹50,000 to both the value and the money put in, and the profit stays the same.
+
 ### More viva questions
+- **Why is a deposit not profit?** Profit = value − money put in, and a deposit raises both by the same amount.
+- **Why a transaction for a transfer?** If the program crashed after taking money from the bank but before adding it to cash, money would disappear. A transaction makes the three updates all-or-nothing.
 - **Why store 5-second candles only?** One source of truth. Any bigger size is a merge, so the sizes can never disagree.
 - **Why is alert checking in a listener, not in the web code?** The alert must fire even if nobody has the page open, and the engine already notifies listeners after every trade.
 - **Why enums with abstract methods?** Each option carries its own behaviour, so adding a new visibility needs no change anywhere else, and the compiler forces every constant to implement the method.

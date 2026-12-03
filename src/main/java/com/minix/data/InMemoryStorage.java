@@ -1,11 +1,14 @@
 package com.minix.data;
 
 import com.minix.exceptions.AuthException;
+import com.minix.model.BankAccount;
+import com.minix.model.BankTransfer;
 import com.minix.model.FollowStatus;
 import com.minix.model.Notification;
 import com.minix.model.PriceAlert;
 import com.minix.model.Trade;
 import com.minix.model.Trader;
+import com.minix.model.TransferType;
 import com.minix.model.UserProfile;
 import com.minix.model.Visibility;
 
@@ -32,6 +35,8 @@ public class InMemoryStorage implements Storage {
     private final Map<Long, PriceAlert> alerts = new LinkedHashMap<>();
     private final List<Notification> notifications = new ArrayList<>();
     private final Map<String, FollowRecord> follows = new LinkedHashMap<>();   // "a->b" -> follow
+    private final Map<Long, BankAccount> banks = new HashMap<>();
+    private final List<BankTransfer> transfers = new ArrayList<>();
     private long nextId = 1;
 
     @Override
@@ -248,6 +253,50 @@ public class InMemoryStorage implements Storage {
             if (f.followerId() == userId) list.add(0, f);
         }
         return list;
+    }
+
+    // ------------------------------------------------------------ simulated bank account
+
+    @Override
+    public synchronized BankAccount findBankAccount(long userId) {
+        return banks.get(userId);
+    }
+
+    @Override
+    public synchronized void saveBankAccount(BankAccount account) {
+        banks.put(account.getUserId(), account);
+    }
+
+    @Override
+    public synchronized void deleteBankAccount(long userId) {
+        banks.remove(userId);
+    }
+
+    @Override
+    public synchronized BankTransfer saveTransfer(Trader trader, BankAccount account, BankTransfer t) {
+        saveTraderState(trader);
+        banks.put(account.getUserId(), account);
+        BankTransfer saved = new BankTransfer(nextId++, t.userId(), t.type(), t.amount(), t.bankName(), t.time());
+        transfers.add(saved);
+        return saved;
+    }
+
+    @Override
+    public synchronized List<BankTransfer> findTransfers(long userId, int limit) {
+        List<BankTransfer> list = new ArrayList<>();
+        for (int i = transfers.size() - 1; i >= 0 && list.size() < limit; i--) {
+            if (transfers.get(i).userId() == userId) list.add(transfers.get(i));
+        }
+        return list;
+    }
+
+    @Override
+    public synchronized double netDeposits(long userId) {
+        double total = 0;
+        for (BankTransfer t : transfers) {
+            if (t.userId() == userId) total += t.type() == TransferType.DEPOSIT ? t.amount() : -t.amount();
+        }
+        return total;
     }
 
     @Override

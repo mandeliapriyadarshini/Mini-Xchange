@@ -87,7 +87,7 @@ async function renderFeed() {
 async function renderLeaderboard() {
   const rows = await api("community/leaderboard");
   $("#cmBody").innerHTML = `<div class="panel">
-    <p class="muted" style="margin-bottom:10px;font-size:13px">Ranked by return since the ₹1,00,000 start. Shows you, public traders, and private traders who accepted your request.</p>
+    <p class="muted" style="margin-bottom:10px;font-size:13px">Ranked by return on the money each trader has put in. Shows you, public traders, and private traders who accepted your request.</p>
     <table><thead><tr><th>Rank</th><th>Trader</th><th class="r">Companies</th><th class="r">Portfolio value</th><th class="r">Return</th></tr></thead>
     <tbody>${rows.map(r => `<tr class="link-row ${r.isMe ? "me" : ""}" data-profile="${esc(r.username)}">
       <td><span class="rank ${r.rank <= 3 ? "top" : ""}">${r.rank}</span></td>

@@ -1,6 +1,8 @@
 package com.minix.data;
 
 import com.minix.exceptions.AuthException;
+import com.minix.model.BankAccount;
+import com.minix.model.BankTransfer;
 import com.minix.model.FollowStatus;
 import com.minix.model.Notification;
 import com.minix.model.PriceAlert;
@@ -105,6 +107,28 @@ public interface Storage {
 
     /** Everyone this user follows (or asked to follow). */
     List<FollowRecord> findFollowing(long userId);
+
+    // ------------------------------------------------------------ simulated bank account
+
+    /** @return the user's pretend bank account, or null if none is linked */
+    BankAccount findBankAccount(long userId);
+
+    /** Links a pretend bank account (one per user). */
+    void saveBankAccount(BankAccount account);
+
+    void deleteBankAccount(long userId);
+
+    /**
+     * Saves a transfer: the trader's new cash, the bank's new balance and the transfer itself,
+     * ALL OR NOTHING (one database transaction). @return the transfer with its database id
+     */
+    BankTransfer saveTransfer(Trader trader, BankAccount account, BankTransfer transfer);
+
+    /** Transfers of one user, newest first. */
+    List<BankTransfer> findTransfers(long userId, int limit);
+
+    /** Total deposited minus total withdrawn, over the user's whole history. */
+    double netDeposits(long userId);
 
     /** Short description shown at startup, e.g. "SQLite (data/exchange.db)". */
     String describe();

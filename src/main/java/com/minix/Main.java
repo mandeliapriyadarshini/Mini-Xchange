@@ -13,6 +13,7 @@ import com.minix.model.BotTrader;
 import com.minix.model.Stock;
 import com.minix.service.AlertService;
 import com.minix.service.AuthService;
+import com.minix.service.BankService;
 import com.minix.service.PortfolioService;
 import com.minix.service.SocialService;
 import com.minix.web.ApiHandler;
@@ -78,6 +79,7 @@ public class Main {
         engine.addListener(alerts);
         PortfolioService portfolios = new PortfolioService(engine, storage);
         SocialService social = new SocialService(storage, auth, portfolios);
+        BankService bank = new BankService(storage, engine);   // the simulated bank account
 
         // 6. Demo traders for the Community page (created once, then they trade every few seconds)
         DemoCommunity community = new DemoCommunity(auth, storage, engine, social);
@@ -88,7 +90,7 @@ public class Main {
 
         // 7. Website
         ApiHandler api = new ApiHandler(engine, auth, storage, new CsvExporter(dataDir.resolve("exports")),
-                portfolios, alerts, social);
+                portfolios, alerts, social, bank);
         WebServer server = new WebServer(port, api, liveFeed, new StaticFileHandler());
         server.start();
 

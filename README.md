@@ -20,6 +20,11 @@ Users register, receive ₹1,00,000 of virtual cash, and trade **55 fictional co
 - **Portfolio dashboard**: value over time, allocation by sector, realised vs unrealised profit, win rate, best and worst holding, most traded stock
 - Trade history with **CSV export**
 
+**Simulated bank account**
+- Link one of five made-up banks (₹5,00,000 of play money) and move money between it and your trading cash
+- Never asks for real bank details: the account number is generated
+- Returns are measured on the money you actually put in (₹1,00,000 + deposits − withdrawals), so adding money never counts as profit
+
 **Community**
 - Discover traders, follow them, see a feed of their trades, and a leaderboard ranked by return
 - Privacy per user: **Public** (anyone can see, follow is instant), **Private** (follows arrive as requests you accept or decline), **Only me** (hidden from everyone)
@@ -40,7 +45,7 @@ Users register, receive ₹1,00,000 of virtual cash, and trade **55 fictional co
 | Database | SQLite via JDBC (`sqlite-jdbc` driver) |
 | Front end | HTML, CSS, JavaScript modules, [TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts) |
 | Build | Maven |
-| Tests | JUnit 4 (29 tests) |
+| Tests | JUnit 4 (36 tests) |
 
 The chart library and the fonts (Bricolage Grotesque, Figtree) are stored inside the project, so the site works **without internet** during the demo.
 
@@ -93,13 +98,14 @@ src/main/java/com/minix/
 ├── Main.java            starts and connects everything
 ├── model/               Order, LimitOrder, MarketOrder, Trader, HumanTrader, BotTrader,
 │                        Stock, Candle, Trade, PriceAlert, Notification, UserProfile,
-│                        Side, OrderStatus, Visibility, AlertCondition, FollowStatus,
+│                        BankAccount, BankTransfer, Side, OrderStatus, Visibility,
+│                        AlertCondition, FollowStatus, TransferType,
 │                        Tradable, Validatable
 ├── engine/              MatchingEngine, OrderBook, OrderResult, TradeListener
 ├── exceptions/          ExchangeException and its subclasses, DataAccessException
 ├── data/                Storage (interface), SqliteStorage, InMemoryStorage,
 │                        PersistenceListener, CsvExporter, StockLoader, HistorySeeder, records
-├── service/             AuthService, AlertService, PortfolioService, SocialService
+├── service/             AuthService, AlertService, PortfolioService, SocialService, BankService
 ├── community/           DemoCommunity, TradingStrategy, BaseStrategy, Strategies, MarketView
 ├── web/                 WebServer, ApiHandler, LiveFeed, StaticFileHandler, HttpUtil
 └── util/                Json, JsonSerializable
@@ -108,10 +114,10 @@ src/main/resources/public/
 ├── app.html             the app shell
 ├── css/style.css
 ├── js/                  app.js (routing), core.js (helpers), live.js (price stream), markets.js,
-│                        map.js, portfolio.js, community.js, pages.js (alerts, history, settings)
+│                        map.js, portfolio.js, community.js, bank.js, pages.js (alerts, history, settings)
 ├── vendor/              Lightweight Charts + licence
 └── fonts/               Bricolage Grotesque, Figtree + licences
-src/test/java/           MatchingEngineTest, StockCandleTest, AlertServiceTest, SocialServiceTest
+src/test/java/           MatchingEngineTest, StockCandleTest, AlertServiceTest, SocialServiceTest, BankServiceTest
 data/stocks.csv          listed companies (edit to add your own)
 docs/WALKTHROUGH.md      plain-English explanation for the viva
 ```
@@ -125,7 +131,7 @@ docs/WALKTHROUGH.md      plain-English explanation for the viva
 | Abstract classes | `Order`, `Trader`, `BaseStrategy` |
 | Template method pattern | `BaseStrategy.decide()` is `final`; subclasses fill in `pickBuy()` / `pickSell()` |
 | Polymorphism / overriding | `getLimitPrice()`, `canRestInBook()`, `validate()`, `isBot()`, `pickBuy()` |
-| Enums with abstract methods | `Visibility.canView()`, `AlertCondition.isMet()`: each constant has its own code |
+| Enums with abstract methods | `Visibility.canView()`, `AlertCondition.isMet()`, `TransferType.apply()`: each constant has its own code |
 | Interfaces | `TradeListener` (3 implementations), `Tradable`, `Validatable`, `Storage`, `TradingStrategy`, `MarketView`, `JsonSerializable` |
 | Observer pattern | `MatchingEngine` notifies `PersistenceListener`, `LiveFeed` and `AlertService` after each trade |
 | Anonymous classes, static factory methods | `MarketView.live()` / `MarketView.at()`, the history counterparty in `DemoCommunity` |
@@ -135,7 +141,7 @@ docs/WALKTHROUGH.md      plain-English explanation for the viva
 | Multithreading | 4 `BotTrader` threads, the `DemoCommunity` thread, `synchronized` engine and storage, `ScheduledExecutorService` live feed |
 | Recursion | `Json.stringify`, `SocialService.stripAmounts` |
 | File handling | `StockLoader` (read with `BufferedReader` + `StringTokenizer`), `CsvExporter` (write) |
-| Database connectivity | `SqliteStorage`: JDBC, `PreparedStatement`, transactions, JOINs, UPSERT, migrations |
+| Database connectivity | `SqliteStorage`: JDBC, `PreparedStatement`, transactions (trades, bank transfers), JOINs, UPSERT, `SUM(CASE ...)`, migrations |
 | Enums, records, lambdas, generics | `Side`, `UserRecord`, `Notification`, comparators, `Map<String, List<PriceAlert>>` |
 
 ## Screenshots

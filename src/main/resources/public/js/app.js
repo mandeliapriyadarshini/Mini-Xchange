@@ -6,6 +6,7 @@ import { initMarkets, selectStock, selectedSymbol, restyleChart } from "./market
 import { initMap, showMap, hideMap } from "./map.js";
 import { initPortfolio, showPortfolio, hidePortfolio } from "./portfolio.js";
 import { initCommunity, showCommunity, hideCommunity, initProfile, showProfile, hideProfile, setRequestBadge } from "./community.js";
+import { initBank, showBank, hideBank } from "./bank.js";
 import { initAlerts, showAlerts, hideAlerts, initHistory, showHistory, initSettings, showSettings } from "./pages.js";
 
 if (!session.token) window.location.href = "/";
@@ -17,6 +18,7 @@ const pages = {
   portfolio: { nav: "portfolio", show: showPortfolio, hide: hidePortfolio },
   community: { nav: "community", show: showCommunity, hide: hideCommunity },
   profile:   { nav: "community", show: showProfile, hide: hideProfile },
+  bank:      { nav: "bank",      show: showBank, hide: hideBank },
   alerts:    { nav: "alerts",    show: showAlerts, hide: hideAlerts },
   history:   { nav: "history",   show: showHistory },
   settings:  { nav: "settings",  show: showSettings },
@@ -135,7 +137,7 @@ async function start() {
 
   on("stocks-ready", () => {
     buildTape();
-    initMarkets(); initMap(); initPortfolio(); initCommunity(); initProfile(); initAlerts(); initHistory(); initSettings();
+    initMarkets(); initMap(); initPortfolio(); initCommunity(); initProfile(); initBank(); initAlerts(); initHistory(); initSettings();
     window.addEventListener("hashchange", route);
     route();
   });

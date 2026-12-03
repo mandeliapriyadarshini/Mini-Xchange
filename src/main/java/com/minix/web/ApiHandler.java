@@ -10,6 +10,9 @@ import com.minix.exceptions.InvalidOrderException;
 import com.minix.exceptions.InvalidRequestException;
 import com.minix.exceptions.NotFoundException;
 import com.minix.model.AlertCondition;
+import com.minix.model.BankAccount;
+import com.minix.model.BankTransfer;
+import com.minix.model.TransferType;
 import com.minix.model.HumanTrader;
 import com.minix.model.LimitOrder;
 import com.minix.model.MarketOrder;
@@ -20,6 +23,7 @@ import com.minix.model.Stock;
 import com.minix.model.UserProfile;
 import com.minix.service.AlertService;
 import com.minix.service.AuthService;
+import com.minix.service.BankService;
 import com.minix.service.PortfolioService;
 import com.minix.service.SocialService;
 import com.sun.net.httpserver.HttpExchange;
@@ -58,6 +62,11 @@ import java.util.Set;
  *   GET  /api/alerts,  POST /api/alerts               symbol, condition (ABOVE/BELOW), target
  *   POST /api/alerts/delete          id
  *   GET  /api/notifications ?after=ID,  POST /api/notifications/read
+ * SIMULATED BANK ACCOUNT (pretend money only)
+ *   GET  /api/bank                                    -> linked bank, balance, transfers, money put in
+ *   POST /api/bank/link              bank, nickname
+ *   POST /api/bank/unlink
+ *   POST /api/bank/transfer          type (DEPOSIT/WITHDRAWAL), amount
  * COMMUNITY
  *   GET  /api/community/discover ?q=,  /leaderboard,  /feed,  /network
  *   GET  /api/profile       ?username=...
@@ -79,9 +88,10 @@ public class ApiHandler implements HttpHandler {
     private final PortfolioService portfolios;
     private final AlertService alerts;
     private final SocialService social;
+    private final BankService bank;
 
     public ApiHandler(MatchingEngine engine, AuthService auth, Storage storage, CsvExporter csvExporter,
-                      PortfolioService portfolios, AlertService alerts, SocialService social) {
+                      PortfolioService portfolios, AlertService alerts, SocialService social, BankService bank) {
         this.engine = engine;
         this.auth = auth;
         this.storage = storage;
@@ -89,6 +99,7 @@ public class ApiHandler implements HttpHandler {
         this.portfolios = portfolios;
         this.alerts = alerts;
         this.social = social;
+        this.bank = bank;
     }
 
     @Override
@@ -160,6 +171,27 @@ public class ApiHandler implements HttpHandler {
                 case "POST /api/notifications/read" -> {
                     storage.markNotificationsRead(user(ex, p).getId());
                     yield ok("All read.");
+                }
+                // ---------------- simulated bank account
+                case "GET /api/bank" -> bank.overview(user(ex, p));
+                case "POST /api/bank/link" -> {
+                    BankAccount a = bank.link(user(ex, p), p.get("bank"), p.get("nickname"));
+                    yield Map.of("message", "Linked " + a.getBankName() + " \u2022\u2022\u2022\u2022 " + a.getLastFour() + ".", "account", a);
+                }
+                case "POST /api/bank/unlink" -> {
+                    bank.unlink(user(ex, p));
+                    yield ok("Bank account unlinked.");
+                }
+                case "POST /api/bank/transfer" -> {
+                    TransferType type;
+                    try {
+                        type = TransferType.valueOf(HttpUtil.require(p, "type").toUpperCase());
+                    } catch (IllegalArgumentException e) {
+                        throw new InvalidRequestException("Type must be DEPOSIT or WITHDRAWAL.");
+                    }
+                    BankTransfer t = bank.transfer(user(ex, p), type, HttpUtil.requireDouble(p, "amount"));
+                    yield Map.of("message", String.format(type == TransferType.DEPOSIT
+                            ? "Added \u20B9%,.2f to your trading cash." : "Moved \u20B9%,.2f to your bank.", t.amount()), "transfer", t);
                 }
                 // ---------------- community
                 case "GET /api/community/discover" -> social.discover(user(ex, p), p.get("q"));

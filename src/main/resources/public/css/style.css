@@ -414,6 +414,34 @@ tr.me td { background: var(--gold-soft); }
 .form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .preview-card { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 6px; background: var(--night); margin-top: 14px; }
 
+/* ================================================================== BANK (simulated) */
+.bank-grid { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.bank-card {
+  position: relative; overflow: hidden; border-radius: 10px; padding: 22px; min-height: 200px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 18px; color: #fff;
+  background: linear-gradient(135deg, #3b2a6e 0%, #25234a 55%, #4a2c3f 100%);
+  border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
+}
+.bank-card::after {   /* a soft gold sun in the corner */
+  content: ""; position: absolute; right: -60px; top: -60px; width: 200px; height: 200px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(245, 184, 65, 0.35), transparent 70%);
+}
+.bank-card .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.bank-card .name { font: 700 19px/1.15 var(--display); font-stretch: 85%; }
+.bank-card .nick { font-size: 13px; opacity: 0.75; margin-top: 2px; }
+.bank-card .number { font: 600 18px/1 var(--display); letter-spacing: 0.18em; }
+.bank-card .bal small { display: block; font-size: 12px; opacity: 0.7; }
+.bank-card .bal b { font: 700 28px/1.1 var(--display); }
+.sim-chip { position: relative; z-index: 1; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(245, 184, 65, 0.2); color: var(--gold); white-space: nowrap; }
+.bank-choice label { grid-template-columns: 20px 36px 1fr; align-items: center; }
+.put-in { display: grid; gap: 7px; font-size: 13px; }
+.put-in div { display: flex; justify-content: space-between; gap: 10px; }
+.put-in .total { border-top: 1px solid var(--line); padding-top: 8px; font-weight: 700; }
+.amount-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.amount-chips button { padding: 6px 10px; font-size: 12px; background: var(--night); border-color: var(--line); color: var(--haze); }
+.amount-chips button:hover { color: var(--sand); }
+@media (max-width: 1180px) { .bank-grid { grid-template-columns: 1fr; } }
+
 /* ================================================================== search + toasts */
 .overlay { position: fixed; inset: 0; z-index: 50; background: rgba(8, 7, 24, 0.6); display: grid; justify-items: center; align-items: start; padding-top: 12vh; }
 .search-box { width: min(560px, 92vw); background: var(--dusk); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; }
