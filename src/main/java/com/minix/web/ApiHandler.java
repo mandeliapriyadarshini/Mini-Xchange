@@ -40,7 +40,6 @@ import java.util.Set;
  *   GET  /api/stocks                                  -> all stocks with prices and sectors
  *   GET  /api/orderbook     ?symbol=DSRT              -> waiting buyers and sellers
  *   GET  /api/candles       ?symbol=DSRT&interval=60  -> candlesticks (interval in seconds)
- *   GET  /api/sparklines                              -> last hour of prices for every stock
  * ACCOUNT
  *   POST /api/register, /api/login   username, password  -> token
  *   POST /api/logout
@@ -102,7 +101,6 @@ public class ApiHandler implements HttpHandler {
                 case "GET /api/stocks" -> engine.getStocks();
                 case "GET /api/orderbook" -> engine.getOrderBookSnapshot(HttpUtil.require(p, "symbol"), 12);
                 case "GET /api/candles" -> candles(p);
-                case "GET /api/sparklines" -> sparklines();
                 // ---------------- account
                 case "POST /api/register" -> tokenResponse(auth.register(p.get("username"), p.get("password")));
                 case "POST /api/login" -> tokenResponse(auth.login(p.get("username"), p.get("password")));
@@ -283,14 +281,6 @@ public class ApiHandler implements HttpHandler {
             m.put("symbol", s.getSymbol());
             m.put("interval", interval);
             m.put("candles", s.getCandles(interval, limit));
-            return m;
-        }
-    }
-
-    private Map<String, Object> sparklines() {
-        synchronized (engine) {
-            Map<String, Object> m = new LinkedHashMap<>();
-            for (Stock s : engine.getStocks()) m.put(s.getSymbol(), s.getSparkline(40));
             return m;
         }
     }

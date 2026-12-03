@@ -8,10 +8,18 @@
   <link rel="stylesheet" href="/css/style.css">
 </head>
 <body class="auth-page">
-  <div class="auth-sun" aria-hidden="true"></div>
-  <!-- the skyline is drawn from a real stock's live candles (see drawSkyline below) -->
-  <div class="skyline" aria-hidden="true"><svg id="skyline" preserveAspectRatio="none"></svg></div>
-  <div class="skyline-label" id="skylineLabel"></div>
+  <!--
+    The background is two pictures of the same skyline, stacked:
+      1. the city at night: dark buildings with lit windows (always visible)
+      2. the market behind it: full-colour candles, price grid and a sunset sky
+    Picture 2 is only visible inside a soft circle that follows the cursor (a CSS mask).
+    Both are drawn from a real stock's live candles, so the skyline is the actual market.
+  -->
+  <div class="scene" aria-hidden="true">
+    <svg class="layer night" id="nightLayer"></svg>
+    <div class="layer reveal" id="revealLayer"><svg id="marketLayer"></svg></div>
+    <div class="lens" id="lens"></div>
+  </div>
 
   <div class="auth-wrap">
     <div class="auth-copy">
@@ -20,7 +28,6 @@
         <span>Mini-Xchange</span>
       </a>
       <h1>Practice trading with money that isn't real.</h1>
-      <p>Start with ₹1,00,000 of pretend cash, trade 55 made-up companies on a live order book, and follow other traders to see how their portfolios are doing.</p>
     </div>
 
     <div class="auth-card">
@@ -28,7 +35,7 @@
         <button type="button" id="tabLogin" aria-pressed="true">Log in</button>
         <button type="button" id="tabRegister" aria-pressed="false">Create account</button>
       </div>
-      <form id="authForm" style="margin-top:18px">
+      <form id="authForm">
         <label for="username">Username</label>
         <input id="username" name="username" autocomplete="username" required>
         <label for="password">Password</label>
@@ -41,6 +48,7 @@
   </div>
 
   <script>
+    // ---------------- log in / create account ----------------
     let mode = "login";
     const tabLogin = document.getElementById("tabLogin");
     const tabRegister = document.getElementById("tabRegister");
@@ -76,41 +84,109 @@
       }
     };
 
-    // ---------------- the candlestick skyline ----------------
-    // Each candle is drawn as a "building": a dark tower from the ground up to the candle,
-    // with the real candle (green up / red down) on its roof. It redraws every 5 seconds.
+    // ---------------- the two skylines ----------------
     const SKY_SYMBOL = "PALMJ";
-    async function drawSkyline() {
-      try {
-        const res = await fetch("/api/candles?symbol=" + SKY_SYMBOL + "&interval=15&limit=90");
-        const data = await res.json();
-        const c = data.candles;
-        if (!c || !c.length) return;
-        const W = 1000, H = 600;
-        const lo = Math.min(...c.map(x => x.l)), hi = Math.max(...c.map(x => x.h));
-        const y = (p) => H - (0.18 + 0.72 * (p - lo) / ((hi - lo) || 1)) * H;   // price -> pixel
-        const step = W / c.length, body = step * 0.6;
-        let out = `<defs><linearGradient id="tower" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#2a2752"/><stop offset="1" stop-color="#14132b"/></linearGradient></defs>`;
-        c.forEach((k, i) => {
-          const x = i * step + (step - body) / 2;
-          const up = k.c >= k.o;
-          const top = y(Math.max(k.o, k.c)), bottom = y(Math.min(k.o, k.c));
-          const color = up ? "#34d39b" : "#ff6b6b";
-          out += `<rect x="${x}" y="${bottom}" width="${body}" height="${H - bottom}" fill="url(#tower)"/>`;
-          out += `<line x1="${x + body / 2}" x2="${x + body / 2}" y1="${y(k.h)}" y2="${y(k.l)}" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
-          out += `<rect x="${x}" y="${top}" width="${body}" height="${Math.max(2, bottom - top)}" fill="${color}" rx="1"/>`;
-        });
-        const svg = document.getElementById("skyline");
-        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-        svg.innerHTML = out;
-        const last = c[c.length - 1].c;
-        document.getElementById("skylineLabel").textContent =
-          `Skyline: Palm Jumeirah Estates (${SKY_SYMBOL}) live, last price ₹${last.toFixed(2)}`;
-      } catch (ignored) { /* server not running yet: leave the sky empty */ }
+    let candles = [];
+
+    // the same "random" every time for the same building, so windows don't flicker on redraw
+    const noise = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+
+    function draw() {
+      if (!candles.length) return;
+      const W = window.innerWidth, H = window.innerHeight;   // drawn in real pixels: sharp on every screen
+      // one candle per ~18px, using the newest ones, so wide and narrow screens both look full
+      const n = Math.max(30, Math.min(candles.length, Math.round(W / 18)));
+      const c = candles.slice(-n);
+      const lo = Math.min(...c.map(k => k.l)), hi = Math.max(...c.map(k => k.h));
+      const top = H * 0.42, bottom = H * 0.92;                // the skyline lives in the lower half
+      const y = (p) => bottom - (p - lo) / ((hi - lo) || 1) * (bottom - top);
+      const step = W / c.length, body = Math.max(4, step * 0.62);
+
+      let night = `<defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f0e24"/><stop offset="0.7" stop-color="#1d1940"/><stop offset="1" stop-color="#2c1f4a"/></linearGradient>
+          <linearGradient id="bldg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262351"/><stop offset="1" stop-color="#121029"/></linearGradient>
+        </defs><rect width="${W}" height="${H}" fill="url(#sky)"/>`;
+      // stars: only in the sky above the buildings, a few of them twinkle
+      for (let i = 0; i < 70; i++) {
+        const sx = noise(i, 1) * W, sy = noise(i, 2) * top * 0.95, r = 0.6 + noise(i, 3) * 1.1;
+        night += `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r.toFixed(2)}" fill="#f2ead9" opacity="${(0.25 + noise(i, 4) * 0.5).toFixed(2)}"${i % 4 === 0 ? ` class="twinkle" style="animation-delay:${(noise(i, 5) * 6).toFixed(2)}s"` : ""}/>`;
+      }
+      let market = `<defs>
+          <linearGradient id="day" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1b4f"/><stop offset="0.55" stop-color="#8a3d5c"/><stop offset="1" stop-color="#f5b841"/></linearGradient>
+          <filter id="glow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs><rect width="${W}" height="${H}" fill="url(#day)"/>`;
+      // price grid with labels, only on the market layer
+      for (let g = 0; g <= 4; g++) {
+        const p = lo + (hi - lo) * g / 4, gy = y(p);
+        market += `<line x1="0" x2="${W}" y1="${gy}" y2="${gy}" stroke="#ffffff" stroke-opacity="0.18" stroke-dasharray="4 6"/>
+          <text x="${W - 12}" y="${gy - 6}" text-anchor="end" font-family="Figtree, sans-serif" font-size="13" font-weight="600" fill="#fff" fill-opacity="0.8">₹${p.toFixed(2)}</text>`;
+      }
+      let closes = "";
+      c.forEach((k, i) => {
+        const x = i * step + (step - body) / 2, mid = x + body / 2;
+        const up = k.c >= k.o, color = up ? "#34d39b" : "#ff6b6b";
+        const roof = y(Math.max(k.o, k.c)), base = y(Math.min(k.o, k.c));
+        // night: a building up to the candle, with a few lit windows and a dim roof candle
+        night += `<rect x="${x}" y="${base}" width="${body}" height="${H - base}" fill="url(#bldg)"/>`;
+        for (let wy = base + 8, row = 0; wy < H - 6; wy += 11, row++) {
+          for (let col = 0; col < 2; col++) {
+            if (noise(i * 31 + row, col) > 0.82) {
+              night += `<rect x="${x + 2 + col * (body / 2)}" y="${wy}" width="${Math.max(1.5, body / 2 - 4)}" height="3" fill="#f5b841" opacity="${(0.35 + noise(row, i) * 0.5).toFixed(2)}"/>`;
+            }
+          }
+        }
+        night += `<rect x="${x}" y="${roof}" width="${body}" height="${Math.max(2, base - roof)}" fill="${color}" opacity="0.35"/>`;
+        // market: the real candle, bright, with its wick, and a translucent tower below it
+        market += `<rect x="${x}" y="${base}" width="${body}" height="${H - base}" fill="#ffffff" fill-opacity="0.07"/>
+          <line x1="${mid}" x2="${mid}" y1="${y(k.h)}" y2="${y(k.l)}" stroke="${color}" stroke-width="1.6"/>
+          <rect x="${x}" y="${roof}" width="${body}" height="${Math.max(2, base - roof)}" fill="${color}" rx="1.5"/>`;
+        closes += `${i ? "L" : "M"}${mid.toFixed(1)},${y(k.c).toFixed(1)}`;
+      });
+      market += `<path d="${closes}" fill="none" stroke="#f5b841" stroke-width="2.4" filter="url(#glow)" stroke-linejoin="round"/>`;
+      const last = c[c.length - 1];
+      market += `<circle cx="${((c.length - 1) * step + step / 2).toFixed(1)}" cy="${y(last.c).toFixed(1)}" r="5" fill="#f5b841" filter="url(#glow)"/>
+        <text x="${(W * 0.5).toFixed(0)}" y="${(top - 26).toFixed(0)}" text-anchor="middle" font-family="Bricolage, sans-serif" font-size="15" font-weight="700" fill="#fff" fill-opacity="0.9">${SKY_SYMBOL}  ₹${last.c.toFixed(2)}  ${last.c >= c[0].o ? "▲" : "▼"} ${(Math.abs(last.c - c[0].o) / c[0].o * 100).toFixed(2)}%</text>`;
+
+      for (const [id, svg] of [["nightLayer", night], ["marketLayer", market]]) {
+        const el = document.getElementById(id);
+        el.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        el.innerHTML = svg;
+      }
     }
-    drawSkyline();
-    setInterval(drawSkyline, 5000);
+
+    async function loadCandles() {
+      try {
+        const res = await fetch("/api/candles?symbol=" + SKY_SYMBOL + "&interval=15&limit=160");
+        candles = (await res.json()).candles || [];
+        draw();
+      } catch (ignored) { /* server not running yet: plain sky */ }
+    }
+    loadCandles();
+    setInterval(loadCandles, 5000);
+    window.addEventListener("resize", draw);
+
+    // ---------------- the lens that follows the cursor ----------------
+    // The circle eases towards the mouse (it trails slightly, which feels smooth). If the mouse
+    // is still for a few seconds, or there is no mouse (phone), it drifts slowly on its own.
+    const reveal = document.getElementById("revealLayer"), lens = document.getElementById("lens");
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let mx = innerWidth * 0.62, my = innerHeight * 0.68, cx = mx, cy = my, lastMove = -1e9;
+    window.addEventListener("pointermove", (e) => { mx = e.clientX; my = e.clientY; lastMove = performance.now(); });
+
+    function frame(t) {
+      if (t - lastMove > 3500 && !reduceMotion) {          // idle: wander along a slow figure-eight
+        mx = innerWidth * (0.55 + 0.3 * Math.sin(t / 5200));
+        my = innerHeight * (0.66 + 0.14 * Math.sin(t / 2600));
+      }
+      const ease = reduceMotion ? 1 : 0.12;
+      cx += (mx - cx) * ease;
+      cy += (my - cy) * ease;
+      reveal.style.setProperty("--x", cx + "px");
+      reveal.style.setProperty("--y", cy + "px");
+      lens.style.transform = `translate(${cx}px, ${cy}px)`;
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
   </script>
 </body>
 </html>

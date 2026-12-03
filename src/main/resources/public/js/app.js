@@ -155,6 +155,17 @@ async function start() {
 }
 
 // ------------------------------------------------------------ top bar wiring
+// ☰ button: open or close the sidebar, and remember the choice on this device
+function setNav(open) {
+  $("#shell").classList.toggle("nav-closed", !open);
+  document.documentElement.classList.remove("nav-start-closed");   // only needed for the first paint
+  $("#menuBtn").setAttribute("aria-expanded", open);
+  $("#menuBtn").setAttribute("aria-label", open ? "Hide the menu" : "Show the menu");
+  try { localStorage.setItem("minix_nav", open ? "open" : "closed"); } catch (ignored) {}
+}
+setNav(!document.documentElement.classList.contains("nav-start-closed"));   // restore the saved choice
+$("#menuBtn").onclick = () => setNav($("#shell").classList.contains("nav-closed"));
+
 $("#logoutBtn").onclick = logout;
 $("#searchBtn").onclick = openSearch;
 $("#searchInput").oninput = renderSearch;

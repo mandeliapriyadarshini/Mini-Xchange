@@ -118,13 +118,6 @@ public class Stock implements Tradable, JsonSerializable {
         return price;
     }
 
-    /** Last few closing prices at 1-minute spacing, for the small "sparkline" charts. */
-    public List<Double> getSparkline(int points) {
-        List<Double> closes = new ArrayList<>();
-        for (Candle c : getCandles(60, points)) closes.add(c.getClose());
-        return closes;
-    }
-
     /** % change since the exchange opened. */
     public double getChangePercent() {
         return Math.round((lastPrice - openPrice) / openPrice * 10000.0) / 100.0;

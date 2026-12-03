@@ -14,7 +14,7 @@ function visibilityChip(c) {
 
 /** The follow button changes with the relationship: Follow / Requested / Following. */
 export function followButton(c) {
-  if (c.isMe) return `<a class="btn-ghost btn-small" href="#/settings" style="text-decoration:none;border-radius:8px;padding:6px 10px;border:1px solid var(--line)">Edit profile</a>`;
+  if (c.isMe) return `<a class="btn-ghost btn-small" href="#/settings" style="text-decoration:none;border-radius:5px;padding:6px 10px;border:1px solid var(--line)">Edit profile</a>`;
   const label = { NONE: c.visibility === "PUBLIC" ? "Follow" : "Request to follow", REQUESTED: "Requested", FOLLOWING: "Following" }[c.relation];
   const klass = { NONE: "btn-gold", REQUESTED: "requested", FOLLOWING: "following" }[c.relation];
   return `<button type="button" class="follow-btn btn-small ${klass}" data-follow="${esc(c.username)}" data-relation="${c.relation}"

@@ -83,16 +83,7 @@ const bus = new EventTarget();
 export const emit = (name, detail) => bus.dispatchEvent(new CustomEvent(name, { detail }));
 export const on = (name, fn) => bus.addEventListener(name, e => fn(e.detail));
 
-// ------------------------------------------------------------ small SVG charts
-/** A sparkline: a tiny line chart of recent prices, green if it ended higher. */
-export function sparkline(values, w = 56, h = 22) {
-  if (!values || values.length < 2) return `<svg class="spark" width="${w}" height="${h}"></svg>`;
-  const lo = Math.min(...values), hi = Math.max(...values), span = (hi - lo) || 1;
-  const pts = values.map((v, i) => `${(i / (values.length - 1) * w).toFixed(1)},${(h - 2 - (v - lo) / span * (h - 4)).toFixed(1)}`).join(" ");
-  const color = values[values.length - 1] >= values[0] ? "var(--up)" : "var(--down)";
-  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
-}
-
+// ------------------------------------------------------------ small SVG chart (allocation donut)
 export const SECTOR_COLORS = ["#f5b841", "#7c8cff", "#34d39b", "#ff8a65", "#c084fc", "#38bdf8", "#f472b6", "#a3e635", "#94a3b8"];
 
 /** A donut chart. segments = [{label, value, color}] */

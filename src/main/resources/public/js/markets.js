@@ -1,7 +1,7 @@
 // The Markets page: stock list, candlestick chart, order ticket, order book, open orders.
 import {
   $, $$, api, state, session, fmt, money, pct, int, cls, pillCls, clock, esc, toast, on, emit,
-  sparkline, icon, baseChartOptions, chartColors,
+  icon, baseChartOptions, chartColors,
 } from "./core.js";
 import { connectLive } from "./live.js";
 
@@ -12,7 +12,6 @@ const ui = {
   listMode: "all",       // "all" or "watch"
   interval: 15,          // candle size in seconds
   style: "candles",
-  sparks: {},            // symbol -> recent closes
   book: null,
   alerts: [],
 };
@@ -32,7 +31,6 @@ function buildList() {
     row.innerHTML = `
       <button class="star" type="button" aria-label="Add ${esc(sym)} to watchlist">${icon("star")}</button>
       <div class="name"><span class="sym">${esc(sym)}</span><span>${esc(s.name)}</span></div>
-      <div class="spark-slot"></div>
       <div class="px"><b></b><small></small></div>`;
     row.onclick = (e) => {
       if (e.target.closest(".star")) { toggleWatch(sym); return; }
@@ -64,17 +62,6 @@ function updateRows() {
     row.querySelector(".star").classList.toggle("on", state.watchlist.has(sym));
     row.classList.toggle("selected", sym === ui.selected);
   }
-}
-
-function drawSparks() {
-  for (const sym of state.order) {
-    const slot = $("#row-" + sym + " .spark-slot");
-    if (slot) slot.innerHTML = sparkline(ui.sparks[sym]);
-  }
-}
-
-export async function refreshSparks() {
-  try { ui.sparks = await api("sparklines"); drawSparks(); } catch (ignored) {}
 }
 
 function applyFilter() {
@@ -443,7 +430,5 @@ export function initMarkets() {
     } catch (e) { toast(e.message, "err"); }
   };
 
-  refreshSparks();
-  setInterval(refreshSparks, 30_000);
   refreshOpenOrders().catch(() => {});
 }
